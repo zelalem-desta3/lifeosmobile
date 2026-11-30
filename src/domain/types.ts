@@ -1,0 +1,11 @@
+import type { Doc } from "../db/store";
+export type Goal = Doc & { title: string; description?: string; category: string; priority: "low" | "medium" | "high" | "critical"; status: string; motivation?: string; targetDate?: string; outcome?: { description?: string; metric?: string; unit?: string; targetValue?: number; currentValue?: number } };
+export type Milestone = Doc & { goalId: string; title: string; targetDate?: string; completed: boolean; completedAt?: number };
+export type Task = Doc & { title: string; goalId?: string; milestoneId?: string; status: "not_started" | "in_progress" | "completed" | "skipped" | "cancelled"; priority: "low" | "medium" | "high" | "critical"; dueAt?: string; estimatedMinutes?: number; completedAt?: number };
+export type Evidence = Doc & { goalId: string; note?: string; value?: number; unit?: string; link?: string };
+export type Checkin = Doc & { goalId: string; dateKey: string; status: "on_track" | "behind" | "blocked" | "completed"; nextAction?: string; blocker?: string };
+export type Reminder = Doc & { title: string; refKind: "goal" | "milestone" | "task" | "custom"; refId?: string; fireAt: string; repeat: "none" | "daily" | "weekly"; notificationId?: string; cancelled?: boolean };
+export type Habit = Doc & { title: string; cadence: "daily" | "weekly"; why?: string; startedAt?: string; journeyDays?: 21 | 42 | 63; minimumAction?: string; active?: boolean; measurementMethod?: "checkbox" | "count" | "minutes"; target?: number };
+export type HabitLog = Doc & { habitId: string; dateKey: string; value?: number; note?: string };
+export type CoachMessage = Doc & { role: "user" | "assistant"; content: string; status: "sent" | "pending" | "failed"; goalId?: string };
+export type QuestionnaireRun = Doc & { familyId: string; goalId?: string; answers: Record<string, unknown>; status: "draft" | "completed" };
