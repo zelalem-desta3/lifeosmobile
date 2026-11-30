@@ -11,6 +11,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.example.lifeos.data.db.ConflictStrategy
+import com.example.lifeos.data.db.LifeosDao
 import com.example.lifeos.data.db.LifeosDatabase
 import com.example.lifeos.data.db.LifeosReliability
 import com.example.lifeos.data.db.MetaEntity
@@ -24,25 +26,38 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import java.util.concurrent.TimeUnit
 
-class SyncWorker(
-    appContext: Context,
-    params: WorkerParameters,
-) : CoroutineWorker(appContext, params) {
+data class SyncCycleSummary(
+    val reachable: Boolean,
+    val offlineOpsFlushed: Int,
+    val pushed: Int,
+    val totalDirty: Int,
+    val pulled: Int,
+    val conflictsResolved: Int,
+    val conflictStrategy: ConflictStrategy,
+    val message: String,
+)
 
-    override suspend fun doWork(): Result {
-        val secure = SecureStorage(applicationContext)
-        if (secure.getAccessToken().isEmpty() && secure.getRefreshToken().isEmpty()) {
-            return Result.success()
-        }
-        val api = LifeosApiClient(applicationContext, secure)
+object SyncEngine {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    suspend fun runSyncCycle(
+        dao: LifeosDao,
+        api: LifeosApiClient,
+        strategyOverride: ConflictStrategy? = null,
+    ): SyncCycleSummary {
+        val strategyName = dao.getMeta("sync.conflict_strategy")
+        val strategy = strategyOverride ?: runCatching {
+            if (!strategyName.isNullOrBlank()) ConflictStrategy.valueOf(strategyName) else ConflictStrategy.NEWEST_WINS
+        }.getOrDefault(ConflictStrategy.NEWEST_WINS)
+
         val (reachable, msg) = api.testConnection()
-        val dao = LifeosDatabase.getInstance(applicationContext).lifeosDao()
         if (!reachable) {
             LifeosReliability.logAudit(dao, "sync", "warn", "Sync deferred (server unreachable): $msg")
-            return Result.retry()
+            return SyncCycleSummary(false, 0, 0, dao.dirtyCount(), 0, 0, strategy, msg)
         }
 
-        val json = Json { ignoreUnknownKeys = true }
+        val flushedOps = api.flushOfflineQueue()
+
         val dirtyRecords = dao.listAllRaw().filter { it.dirty == 1 }
         var pushed = 0
         for (rec in dirtyRecords) {
@@ -69,8 +84,8 @@ class SyncWorker(
             }
         }
 
-        // Pull remote delta if endpoint is available on companion server
         var pulled = 0
+        var conflicts = 0
         val lastPull = dao.getMeta("last_sync_pull_ms")?.toLongOrNull() ?: 0L
         val pullRes = api.requestJson("GET", "/sync/pull?since=$lastPull")
         if (pullRes.isSuccess) {
@@ -88,9 +103,27 @@ class SyncWorker(
                 val remoteRev = (obj["rev"] as? JsonPrimitive)?.content
                 val dataEl = obj["data"] ?: continue
                 val local = existingById[id]
-                // Conflict resolution: keep newer local dirty edit; otherwise accept newer remote record
-                if (local != null && local.dirty == 1 && local.updatedAt >= remoteUpdated) continue
-                if (local == null || remoteUpdated > local.updatedAt) {
+
+                val acceptRemote = when {
+                    local == null -> true
+                    strategy == ConflictStrategy.KEEP_LOCAL && local.dirty == 1 -> {
+                        conflicts++
+                        false
+                    }
+                    strategy == ConflictStrategy.OVERWRITE_LOCAL -> {
+                        if (local.dirty == 1) conflicts++
+                        true
+                    }
+                    else -> { // NEWEST_WINS
+                        if (local.dirty == 1) {
+                            conflicts++
+                            remoteUpdated > local.updatedAt
+                        } else {
+                            remoteUpdated > local.updatedAt
+                        }
+                    }
+                }
+                if (acceptRemote) {
                     toUpsert.add(
                         RecordEntity(
                             id = id,
@@ -113,13 +146,27 @@ class SyncWorker(
             dao.upsertMeta(MetaEntity("last_sync_pull_ms", now.toString()))
         }
 
-        LifeosReliability.logAudit(
-            dao = dao,
-            category = "sync",
-            severity = "info",
-            message = "Sync finished: pushed $pushed/${dirtyRecords.size}, pulled $pulled",
-        )
-        return if (pushed == dirtyRecords.size || dirtyRecords.isEmpty()) Result.success() else Result.retry()
+        val summaryText = "Sync finished ($strategy): queued $flushedOps, pushed $pushed/${dirtyRecords.size}, pulled $pulled, conflicts resolved=$conflicts"
+        LifeosReliability.logAudit(dao = dao, category = "sync", severity = "info", message = summaryText)
+        return SyncCycleSummary(true, flushedOps, pushed, dirtyRecords.size, pulled, conflicts, strategy, summaryText)
+    }
+}
+
+class SyncWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val secure = SecureStorage(applicationContext)
+        if (secure.getAccessToken().isEmpty() && secure.getRefreshToken().isEmpty()) {
+            return Result.success()
+        }
+        val api = LifeosApiClient(applicationContext, secure)
+        val dao = LifeosDatabase.getInstance(applicationContext).lifeosDao()
+        val summary = SyncEngine.runSyncCycle(dao, api)
+        if (!summary.reachable) return Result.retry()
+        return if (summary.pushed == summary.totalDirty || summary.totalDirty == 0) Result.success() else Result.retry()
     }
 
     companion object {

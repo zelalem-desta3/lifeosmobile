@@ -18,14 +18,21 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -33,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lifeos.domain.AnalyticsTimeframe
+import com.example.lifeos.domain.CommandCenterWidgetId
 import com.example.lifeos.domain.computeAnalyticsDashboard
 import com.example.lifeos.domain.isHabitDueOnDate
 import com.example.lifeos.domain.isOverdue
@@ -100,6 +108,11 @@ fun CommandCenterScreen(
     val projects by vm.observeFeatureRecords("execution_projects").collectAsStateWithLifecycle(initialValue = emptyList())
     val timerState by FocusTimerManager.state.collectAsStateWithLifecycle()
 
+    val layoutConfig by vm.commandCenterLayout.collectAsStateWithLifecycle()
+    val workflows by vm.automationWorkflows.collectAsStateWithLifecycle()
+    val emergencyKilled by vm.automationEmergencyDisabled.collectAsStateWithLifecycle()
+    var showCustomize by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) { FocusTimerManager.syncFromDisk(context) }
 
     val now = remember { System.currentTimeMillis() }
@@ -114,7 +127,7 @@ fun CommandCenterScreen(
     val rankedOpen = remember(openTasks) { rankOpenTasks(openTasks) }
     val overdueTasks = remember(openTasks, now) { openTasks.filter { isOverdue(it, now) } }
     val todayOrOverdueTasks = remember(rankedOpen, today) {
-        rankedOpen.filter { isOverdue(it) || it.dueAt?.take(10) == today }.take(3)
+        rankedOpen.filter { isOverdue(it, now) || it.dueAt?.take(10) == today }.take(3)
     }
 
     val activeHabits = remember(habits) { habits.filter { it.active } }
@@ -148,165 +161,276 @@ fun CommandCenterScreen(
         AreaScorecard("vault", "Secure Vault", "Hardware-encrypted credentials & recovery notes", "${vaultIndex.size} locked", "accent", Route.Vault, "cc_vault"),
     )
 
+    val orderedVisibleWidgets = remember(layoutConfig) { layoutConfig.visibleOrderedWidgets() }
+    val allWidgetsInOrder = remember(layoutConfig) {
+        layoutConfig.orderedWidgets + CommandCenterWidgetId.entries.filter { it !in layoutConfig.orderedWidgets }
+    }
+
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Command Center", onBack = onBack) },
+        topBar = {
+            LifeosTopBar(
+                title = "Command Center",
+                onBack = onBack,
+                actions = {
+                    IconButton(
+                        onClick = { showCustomize = !showCustomize },
+                        modifier = Modifier.testTag("cc_customize_btn"),
+                    ) {
+                        Icon(Icons.Outlined.Tune, contentDescription = "Customize Dashboard", tint = c.accent)
+                    }
+                },
+            )
+        },
     ) { padding ->
         LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosCard(accentBorder = c.accentDim) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadialScoreGauge(percent = dashboard.operatingScore, label = "OS Score", size = 96.dp)
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Eyebrow("PERSONAL OPERATING SYSTEM")
-                        Text(
-                            text = "${activeGoals.size} goals · ${openTasks.size} open tasks · ${doneHabitIdsToday.size}/${dueHabitsToday.size} habits",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = c.text,
-                        )
-                        MutedText("Exec ${dashboard.dailyExecutionPct}% today · Habit ${dashboard.habitConsistencyPct}% · Focus ${dashboard.actualFocusMinutes}m")
-                    }
-                }
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    QuietBtn("AI Briefing", icon = Icons.Outlined.AutoAwesome, onClick = {
-                        scope.launch {
-                            vm.generateOfflineDiagnosticProposals()
-                            onNavigate(Route.Coach)
-                        }
-                    }, testTag = "cc_ai_briefing_btn")
-                    QuietBtn("Search", icon = Icons.Outlined.Search, onClick = { onNavigate(Route.SecondBrainSearch) }, testTag = "cc_search_btn")
-                    QuietBtn("Sound Center", icon = Icons.Outlined.NotificationsActive, onClick = { onNavigate(Route.NotificationCenter) }, testTag = "cc_sound_center_btn")
-                    QuietBtn("Insights", onClick = { onNavigate(Route.Insights) }, testTag = "cc_insights_btn")
-                    QuietBtn("Workspaces", onClick = { onNavigate(Route.WorkspacesList) }, testTag = "cc_workspaces_btn")
-                }
-            }
-
-            if (nextAction != null) {
-                LifeosCard(accentBorder = c.accent, backgroundColor = c.focusBg) {
+            if (showCustomize) {
+                LifeosCard(accentBorder = c.accent, testTag = "cc_customize_panel") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Eyebrow("NEXT BEST ACTION")
-                        StatusPill(nextAction.priority.uppercase(), if (isOverdue(nextAction, now)) "bad" else "accent")
+                        Eyebrow("DASHBOARD LAYOUT CUSTOMIZATION")
+                        QuietBtn("Done", { showCustomize = false })
                     }
-                    Text(nextAction.title, style = MaterialTheme.typography.titleMedium, color = c.text)
-                    MutedText("${nextAction.estimatedMinutes ?: 25}m · ${nextAction.dueAt?.take(10) ?: "Unscheduled"}")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PrimaryBtn("Done", icon = Icons.Outlined.CheckCircle, onClick = { scope.launch { vm.completeTask(nextAction) } }, testTag = "cc_next_done_btn")
-                        if (nextAction.status == "not_started") {
-                            SecondaryBtn("Start", onClick = { scope.launch { vm.startTask(nextAction) } }, testTag = "cc_next_start_btn")
-                        }
-                    }
-                }
-            }
-
-            // Live Focus Timer Bar
-            LifeosCard(backgroundColor = c.surface2) {
-                val hrs = timerState.remainingSeconds / 3600
-                val mins = (timerState.remainingSeconds % 3600) / 60
-                val secs = timerState.remainingSeconds % 60
-                val clock = if (hrs > 0) "$hrs:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}"
-                else "${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}"
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Eyebrow("FOCUS TIMER")
-                        Text("$clock · ${timerState.intention.ifBlank { "${timerState.totalMinutes}m Deep Work" }}", style = MaterialTheme.typography.titleMedium, color = c.text)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SecondaryBtn(
-                            label = if (timerState.isRunning) "Pause" else "Start",
-                            icon = if (timerState.isRunning) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                            onClick = { if (timerState.isRunning) FocusTimerManager.pause(context) else FocusTimerManager.startOrResume(context) },
-                            testTag = "cc_timer_toggle_btn",
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Show Measured vs Model Estimate badges", style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = layoutConfig.showMeasuredVsEstimateBadges,
+                            onCheckedChange = { vm.setMeasuredBadgesVisible(it) },
+                            modifier = Modifier.testTag("cc_measured_badges_switch"),
                         )
-                        QuietBtn("Timer", icon = Icons.Outlined.Timer, onClick = { onNavigate(Route.FocusTimer) }, testTag = "cc_timer_open_btn")
                     }
-                }
-            }
-
-            // Intelligence Alerts
-            LifeosCard(accentBorder = if (intelligence.alerts.any { it.severity == "bad" }) c.bad else c.line) {
-                Eyebrow("INTELLIGENCE DIAGNOSTICS")
-                Text(intelligence.headline, style = MaterialTheme.typography.titleMedium, color = c.text)
-                intelligence.alerts.take(2).forEach { alert ->
-                    MutedText("• ${alert.title}: ${alert.recommendedAction}")
-                }
-                if (intelligence.alerts.isEmpty()) {
-                    MutedText(intelligence.recommendations.firstOrNull() ?: "All systems nominal.")
-                }
-            }
-
-            if (todayOrOverdueTasks.isNotEmpty()) {
-                SectionHeading("Today's Priority Tasks")
-                todayOrOverdueTasks.forEach { t ->
-                    LifeosCard(accentBorder = if (isOverdue(t, now)) c.bad else c.line) {
+                    allWidgetsInOrder.forEachIndexed { idx, w ->
+                        val visible = w !in layoutConfig.hiddenWidgets
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(t.title, style = MaterialTheme.typography.titleMedium, color = c.text)
-                                MutedText("${t.priority} · ${t.dueAt?.take(10) ?: "today"}")
+                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = visible,
+                                    onCheckedChange = { vm.toggleCommandCenterWidget(w) },
+                                    modifier = Modifier.testTag("cc_vis_${w.name}"),
+                                )
+                                Text(w.title, style = MaterialTheme.typography.bodyMedium, color = c.text)
                             }
-                            SecondaryBtn("Done", onClick = { scope.launch { vm.completeTask(t) } }, testTag = "cc_task_done_${t.id}")
-                        }
-                    }
-                }
-            }
-
-            if (dueHabitsToday.isNotEmpty()) {
-                SectionHeading("Today's Habits")
-                dueHabitsToday.take(3).forEach { h ->
-                    val done = h.id in doneHabitIdsToday
-                    LifeosCard(accentBorder = if (done) c.accent else c.line) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(h.title, style = MaterialTheme.typography.titleMedium, color = c.text)
-                                MutedText(h.minimumAction ?: h.cadence)
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                QuietBtn("Up", { vm.moveCommandCenterWidget(w, up = true) }, testTag = "cc_up_${w.name}")
+                                QuietBtn("Dn", { vm.moveCommandCenterWidget(w, up = false) }, testTag = "cc_down_${w.name}")
                             }
-                            if (done) StatusPill("Done ✓", "accent")
-                            else PrimaryBtn("Check in", onClick = { scope.launch { vm.logHabitToday(h.id, h.target ?: 1.0) } }, testTag = "cc_habit_done_${h.id}")
                         }
                     }
                 }
             }
 
-            if (activeGoals.isNotEmpty()) {
-                SectionHeading("Goal Progress")
-                activeGoals.take(3).forEach { g ->
-                    val pct = outcomePercent(g)?.toInt() ?: 0
-                    LifeosCard(onClick = { onNavigate(Route.GoalDetail(g.id)) }) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(g.title, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
-                            StatusPill("$pct%", if (pct >= 70) "accent" else "info")
+            orderedVisibleWidgets.forEach { widgetId ->
+                when (widgetId) {
+                    CommandCenterWidgetId.OS_HERO -> {
+                        LifeosCard(accentBorder = c.accentDim, testTag = "cc_widget_OS_HERO") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadialScoreGauge(percent = dashboard.operatingScore, label = "OS Score", size = 96.dp)
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Eyebrow("PERSONAL OPERATING SYSTEM")
+                                        if (layoutConfig.showMeasuredVsEstimateBadges) StatusPill("Measured Data", "accent")
+                                    }
+                                    Text(
+                                        text = "${activeGoals.size} goals · ${openTasks.size} open tasks · ${doneHabitIdsToday.size}/${dueHabitsToday.size} habits",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = c.text,
+                                    )
+                                    MutedText("Exec ${dashboard.dailyExecutionPct}% today · Habit ${dashboard.habitConsistencyPct}% · Focus ${dashboard.actualFocusMinutes}m")
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                QuietBtn("AI Briefing", icon = Icons.Outlined.AutoAwesome, onClick = {
+                                    scope.launch {
+                                        vm.generateOfflineDiagnosticProposals()
+                                        onNavigate(Route.Coach)
+                                    }
+                                }, testTag = "cc_ai_briefing_btn")
+                                QuietBtn("Voice", onClick = { onNavigate(Route.VoiceAssistant) }, testTag = "cc_voice_btn")
+                                QuietBtn("Agents", onClick = { onNavigate(Route.AgentOrchestrator) }, testTag = "cc_agents_btn")
+                                QuietBtn("Predictions", onClick = { onNavigate(Route.Predictions) }, testTag = "cc_predictions_btn")
+                                QuietBtn("Health", onClick = { onNavigate(Route.SystemHealth) }, testTag = "cc_health_btn")
+                                QuietBtn("Search", icon = Icons.Outlined.Search, onClick = { onNavigate(Route.SecondBrainSearch) }, testTag = "cc_search_btn")
+                                QuietBtn("Sound Center", icon = Icons.Outlined.NotificationsActive, onClick = { onNavigate(Route.NotificationCenter) }, testTag = "cc_sound_center_btn")
+                                QuietBtn("Insights", onClick = { onNavigate(Route.Insights) }, testTag = "cc_insights_btn")
+                                QuietBtn("Workspaces", onClick = { onNavigate(Route.WorkspacesList) }, testTag = "cc_workspaces_btn")
+                            }
                         }
-                        ProgressBar(fraction = pct / 100f)
                     }
-                }
-            }
 
-            LifeosCard {
-                Eyebrow("6-WEEK EXECUTION TREND")
-                WeeklyTrendChart(stats = trend)
-            }
-
-            Eyebrow("SYSTEM SCORECARDS")
-            scorecards.forEach { card ->
-                LifeosCard(
-                    onClick = { onNavigate(card.route) },
-                    modifier = Modifier.testTag(card.tag),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(text = card.title, style = MaterialTheme.typography.titleMedium, color = c.text)
-                            MutedText(card.subtitle)
+                    CommandCenterWidgetId.NEXT_BEST_ACTION -> {
+                        if (nextAction != null) {
+                            LifeosCard(accentBorder = c.accent, backgroundColor = c.focusBg, testTag = "cc_widget_NEXT_BEST_ACTION") {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Eyebrow("NEXT BEST ACTION")
+                                    StatusPill(nextAction.priority.uppercase(), if (isOverdue(nextAction, now)) "bad" else "accent")
+                                }
+                                Text(nextAction.title, style = MaterialTheme.typography.titleMedium, color = c.text)
+                                MutedText("${nextAction.estimatedMinutes ?: 25}m · ${nextAction.dueAt?.take(10) ?: "Unscheduled"}")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    PrimaryBtn("Done", icon = Icons.Outlined.CheckCircle, onClick = { scope.launch { vm.completeTask(nextAction) } }, testTag = "cc_next_done_btn")
+                                    if (nextAction.status == "not_started") {
+                                        SecondaryBtn("Start", onClick = { scope.launch { vm.startTask(nextAction) } }, testTag = "cc_next_start_btn")
+                                    }
+                                }
+                            }
                         }
-                        StatusPill(label = card.metric, tone = card.tone)
+                    }
+
+                    CommandCenterWidgetId.FOCUS_TIMER -> {
+                        LifeosCard(backgroundColor = c.surface2, testTag = "cc_widget_FOCUS_TIMER") {
+                            val hrs = timerState.remainingSeconds / 3600
+                            val mins = (timerState.remainingSeconds % 3600) / 60
+                            val secs = timerState.remainingSeconds % 60
+                            val clock = if (hrs > 0) "$hrs:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}"
+                            else "${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}"
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Eyebrow("FOCUS TIMER")
+                                    Text("$clock · ${timerState.intention.ifBlank { "${timerState.totalMinutes}m Deep Work" }}", style = MaterialTheme.typography.titleMedium, color = c.text)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    SecondaryBtn(
+                                        label = if (timerState.isRunning) "Pause" else "Start",
+                                        icon = if (timerState.isRunning) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                        onClick = { if (timerState.isRunning) FocusTimerManager.pause(context) else FocusTimerManager.startOrResume(context) },
+                                        testTag = "cc_timer_toggle_btn",
+                                    )
+                                    QuietBtn("Timer", icon = Icons.Outlined.Timer, onClick = { onNavigate(Route.FocusTimer) }, testTag = "cc_timer_open_btn")
+                                }
+                            }
+                        }
+                    }
+
+                    CommandCenterWidgetId.PREDICTIVE_PULSE -> {
+                        LifeosCard(accentBorder = if (intelligence.alerts.any { it.severity == "bad" }) c.bad else c.line, testTag = "cc_widget_PREDICTIVE_PULSE") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Eyebrow("INTELLIGENCE DIAGNOSTICS")
+                                if (layoutConfig.showMeasuredVsEstimateBadges) StatusPill("Model Estimate", "info")
+                            }
+                            Text(intelligence.headline, style = MaterialTheme.typography.titleMedium, color = c.text)
+                            intelligence.alerts.take(2).forEach { alert ->
+                                MutedText("• ${alert.title}: ${alert.recommendedAction}")
+                            }
+                            if (intelligence.alerts.isEmpty()) {
+                                MutedText(intelligence.recommendations.firstOrNull() ?: "All systems nominal.")
+                            }
+                        }
+                    }
+
+                    CommandCenterWidgetId.AUTOMATION_GUARD -> {
+                        val armedCount = workflows.count { it.enabled && it.userPermitted }
+                        LifeosCard(
+                            accentBorder = if (emergencyKilled) c.bad else c.line,
+                            backgroundColor = if (emergencyKilled) c.badBg else c.surface,
+                            testTag = "cc_widget_AUTOMATION_GUARD",
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Eyebrow("AUTOMATION GUARD", color = if (emergencyKilled) c.badText else c.accent)
+                                    Text(
+                                        if (emergencyKilled) "Emergency Kill Switch ON (halted)" else "$armedCount armed workflow(s) · ready",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = c.text,
+                                    )
+                                }
+                                StatusPill(if (emergencyKilled) "HALTED" else "ARMED", if (emergencyKilled) "bad" else "accent")
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SecondaryBtn(
+                                    label = if (emergencyKilled) "Re-Arm Automations" else "Emergency Kill Switch",
+                                    onClick = { scope.launch { vm.setAutomationEmergencyDisabled(!emergencyKilled) } },
+                                    testTag = "cc_kill_switch_btn",
+                                )
+                                QuietBtn("Studio", onClick = { onNavigate(Route.AutomationStudio) }, testTag = "cc_open_automation_btn")
+                            }
+                        }
+                    }
+
+                    CommandCenterWidgetId.TODAY_TASKS -> {
+                        if (todayOrOverdueTasks.isNotEmpty()) {
+                            SectionHeading("Today's Priority Tasks")
+                            todayOrOverdueTasks.forEach { t ->
+                                LifeosCard(accentBorder = if (isOverdue(t, now)) c.bad else c.line, testTag = "cc_widget_TODAY_TASKS_${t.id}") {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(t.title, style = MaterialTheme.typography.titleMedium, color = c.text)
+                                            MutedText("${t.priority} · ${t.dueAt?.take(10) ?: "today"}")
+                                        }
+                                        SecondaryBtn("Done", onClick = { scope.launch { vm.completeTask(t) } }, testTag = "cc_task_done_${t.id}")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    CommandCenterWidgetId.TODAY_HABITS -> {
+                        if (dueHabitsToday.isNotEmpty()) {
+                            SectionHeading("Today's Habits")
+                            dueHabitsToday.take(3).forEach { h ->
+                                val done = h.id in doneHabitIdsToday
+                                LifeosCard(accentBorder = if (done) c.accent else c.line) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(h.title, style = MaterialTheme.typography.titleMedium, color = c.text)
+                                            MutedText(h.minimumAction ?: h.cadence)
+                                        }
+                                        if (done) StatusPill("Done ✓", "accent")
+                                        else PrimaryBtn("Check in", onClick = { scope.launch { vm.logHabitToday(h.id, h.target ?: 1.0) } }, testTag = "cc_habit_done_${h.id}")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    CommandCenterWidgetId.GOAL_PROGRESS -> {
+                        if (activeGoals.isNotEmpty()) {
+                            SectionHeading("Goal Progress")
+                            activeGoals.take(3).forEach { g ->
+                                val pct = outcomePercent(g)?.toInt() ?: 0
+                                LifeosCard(onClick = { onNavigate(Route.GoalDetail(g.id)) }) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(g.title, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
+                                        StatusPill("$pct%", if (pct >= 70) "accent" else "info")
+                                    }
+                                    ProgressBar(fraction = pct / 100f)
+                                }
+                            }
+                        }
+                    }
+
+                    CommandCenterWidgetId.WEEKLY_TREND -> {
+                        LifeosCard(testTag = "cc_widget_WEEKLY_TREND") {
+                            Eyebrow("6-WEEK EXECUTION TREND")
+                            WeeklyTrendChart(stats = trend)
+                        }
+                    }
+
+                    CommandCenterWidgetId.SYSTEM_SCORECARDS -> {
+                        Eyebrow("SYSTEM SCORECARDS")
+                        scorecards.forEach { card ->
+                            LifeosCard(
+                                onClick = { onNavigate(card.route) },
+                                modifier = Modifier.testTag(card.tag),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(text = card.title, style = MaterialTheme.typography.titleMedium, color = c.text)
+                                        MutedText(card.subtitle)
+                                    }
+                                    StatusPill(label = card.metric, tone = card.tone)
+                                }
+                            }
+                        }
                     }
                 }
             }

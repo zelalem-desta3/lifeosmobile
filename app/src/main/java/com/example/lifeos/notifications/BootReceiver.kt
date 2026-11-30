@@ -20,7 +20,7 @@ class BootReceiver : BroadcastReceiver() {
                 ReminderScheduler.restoreAllAlarms(app)
                 FocusTimerManager.syncFromDisk(app)
             }
-            pending.finish()
+            pending?.finish()
         }
     }
 }

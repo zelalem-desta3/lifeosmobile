@@ -10,18 +10,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FolderCopy
+import androidx.compose.material.icons.outlined.HealthAndSafety
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.LibraryBooks
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Repeat
@@ -31,7 +39,9 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.Wallet
+import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -59,6 +69,19 @@ private data class MoreNavItem(
 
 @Composable
 fun MoreScreen(onNavigate: (Route) -> Unit) {
+    val autonomousNine = listOf(
+        MoreNavItem("Voice Intelligence", "Speak commands, focus timer, journaling & spoken briefings", Icons.Outlined.Mic, Route.VoiceAssistant, "more_voice"),
+        MoreNavItem("Multi-Agent Council", "Unified orchestration across 8 specialized intelligence agents", Icons.Outlined.Hub, Route.AgentOrchestrator, "more_agents"),
+        MoreNavItem("Predictive Intelligence", "8 statistical risk & completion probability models", Icons.Outlined.TrendingUp, Route.Predictions, "more_predictions"),
+        MoreNavItem("Personal Knowledge Graph", "Explore 11 record types, visual links & semantic discovery", Icons.Outlined.AccountTree, Route.KnowledgeGraph, "more_knowledge_graph"),
+        MoreNavItem("Automation Studio", "Trigger-condition-action workflows with retry & loop safety", Icons.Outlined.Bolt, Route.AutomationStudio, "more_automation"),
+        MoreNavItem("Personal Digital Twin", "Simulate 7 future domains safely without modifying records", Icons.Outlined.AutoFixHigh, Route.DigitalTwin, "more_digital_twin"),
+        MoreNavItem("Career & Learning", "Objectives, skill gaps, roadmaps, certs, portfolio & jobs", Icons.Outlined.WorkOutline, Route.CareerLearning, "more_career_learning"),
+        MoreNavItem("Device Integrations", "Calendar, Speech, TTS, Usage Stats, BT Audio & Location", Icons.Outlined.Devices, Route.DeviceIntegrations, "more_devices"),
+        MoreNavItem("Achievements & XP", "Sustainable XP, levels, personal records & challenges", Icons.Outlined.EmojiEvents, Route.Achievements, "more_achievements"),
+        MoreNavItem("System Health & Diagnostics", "11 health checks, crash monitor, recovery & redacted export", Icons.Outlined.HealthAndSafety, Route.SystemHealth, "more_system_health"),
+    )
+
     val coreTools = listOf(
         MoreNavItem("Command Center", "Unified Personal Operating Dashboard & alerts", Icons.Outlined.Explore, Route.CommandCenter, "more_command_center"),
         MoreNavItem("Global Search & Second Brain", "Semantic search, tags, summaries & 1-tap actions", Icons.Outlined.Search, Route.SecondBrainSearch, "more_global_search"),
@@ -109,6 +132,10 @@ fun MoreScreen(onNavigate: (Route) -> Unit) {
             }
         }
 
+        Eyebrow("Autonomous Intelligence (9.0)")
+        autonomousNine.forEach { item -> MoreRowCard(item, onNavigate) }
+
+        Spacer(Modifier.height(4.dp))
         Eyebrow("Core systems")
         coreTools.forEach { item -> MoreRowCard(item, onNavigate) }
 

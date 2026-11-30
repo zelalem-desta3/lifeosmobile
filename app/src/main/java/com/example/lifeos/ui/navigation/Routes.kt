@@ -36,6 +36,18 @@ sealed interface Route {
     @Serializable data object WorkspacesList : Route
     @Serializable data class WorkspaceDetail(val slug: String) : Route
 
+    // LIFEOS 9.0 Autonomous Personal Intelligence
+    @Serializable data object VoiceAssistant : Route
+    @Serializable data object AgentOrchestrator : Route
+    @Serializable data object Predictions : Route
+    @Serializable data object KnowledgeGraph : Route
+    @Serializable data object AutomationStudio : Route
+    @Serializable data object DigitalTwin : Route
+    @Serializable data object CareerLearning : Route
+    @Serializable data object DeviceIntegrations : Route
+    @Serializable data object Achievements : Route
+    @Serializable data object SystemHealth : Route
+
     // Optional Self-Hosted Server Cloud Screens
     @Serializable data object Account : Route
     @Serializable data object Decisions : Route

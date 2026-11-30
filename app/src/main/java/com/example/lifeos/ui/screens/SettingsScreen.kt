@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lifeos.data.db.BackupValidationReport
+import com.example.lifeos.data.db.ConflictStrategy
 import com.example.lifeos.data.db.DatabaseIntegrityReport
 import com.example.lifeos.data.remote.GeminiClient
 import com.example.lifeos.data.security.BiometricHelper
@@ -86,6 +87,8 @@ fun SettingsScreen(
     val privacy by vm.intelligencePrivacy.collectAsStateWithLifecycle()
     val snapshots by vm.autoBackupSnapshots.collectAsStateWithLifecycle()
     val auditLogs by vm.auditLogs.collectAsStateWithLifecycle()
+    val syncStrategy by vm.syncConflictStrategy.collectAsStateWithLifecycle()
+    val offlineQueueCount by vm.offlineQueueCount.collectAsStateWithLifecycle()
 
     var apiKeyInput by remember { mutableStateOf("") }
     var apiKeyError by remember { mutableStateOf<String?>(null) }
@@ -94,6 +97,11 @@ fun SettingsScreen(
     var testingServer by remember { mutableStateOf(false) }
 
     var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
+    var pendingRestorePassphrase by remember { mutableStateOf<String?>(null) }
+    var pendingEncryptedRawToDecrypt by remember { mutableStateOf<String?>(null) }
+    var showEncryptedExportDialog by remember { mutableStateOf(false) }
+    var exportPassphraseForSave by remember { mutableStateOf<String?>(null) }
+    var showWipeConfirmDialog by remember { mutableStateOf(false) }
     var pendingRestoreReport by remember { mutableStateOf<BackupValidationReport?>(null) }
     var integrityReport by remember { mutableStateOf<DatabaseIntegrityReport?>(null) }
     var showAuditDialog by remember { mutableStateOf(false) }
@@ -112,6 +120,25 @@ fun SettingsScreen(
         }
     }
 
+    val exportEncryptedLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        val pass = exportPassphraseForSave
+        exportPassphraseForSave = null
+        if (uri != null && !pass.isNullOrBlank()) {
+            scope.launch {
+                vm.exportEncryptedBackup(pass)
+                    .onSuccess { cipherPayload ->
+                        runCatching {
+                            context.contentResolver.openOutputStream(uri)?.use { it.write(cipherPayload.toByteArray(Charsets.UTF_8)) }
+                        }.onSuccess { vm.showMessage("AES-256-GCM encrypted backup exported.") }
+                            .onFailure { err -> vm.showMessage(err.message ?: "Encrypted backup write failed.") }
+                    }
+                    .onFailure { err -> vm.showMessage(err.message ?: "Encryption failed.") }
+            }
+        }
+    }
+
     val importJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -120,7 +147,10 @@ fun SettingsScreen(
                 val raw = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: "" }.getOrNull()
                 if (raw.isNullOrBlank()) {
                     vm.showMessage("Could not read selected backup file.")
+                } else if (vm.isEncryptedBackupPayload(raw)) {
+                    pendingEncryptedRawToDecrypt = raw
                 } else {
+                    pendingRestorePassphrase = null
                     pendingRestoreJson = raw
                     pendingRestoreReport = vm.validateJsonBackup(raw)
                 }
@@ -226,8 +256,11 @@ fun SettingsScreen(
             }
 
             LifeosCard {
-                Eyebrow("SELF-HOSTED SERVER CONNECTION")
-                MutedText(if (sessionEmail.isNotBlank()) "Signed in as $sessionEmail" else "Optional companion server for sync.")
+                Eyebrow("SELF-HOSTED SERVER CONNECTION & SYNC CONFLICT POLICY")
+                MutedText(
+                    (if (sessionEmail.isNotBlank()) "Signed in as $sessionEmail" else "Optional companion server for sync.") +
+                        " · $offlineQueueCount queued offline request(s)",
+                )
                 LifeosTextField(serverUrlInput, { serverUrlInput = it; serverTestStatus = null }, "API base URL", placeholder = "http://192.168.1.20:4000/api/v1", testTag = "settings_server_url_input")
                 if (serverTestStatus != null) Text(serverTestStatus!!, style = MaterialTheme.typography.bodyMedium, color = c.sub)
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -239,16 +272,32 @@ fun SettingsScreen(
                     SecondaryBtn("Sync Now", icon = Icons.Outlined.CloudSync, onClick = { vm.triggerImmediateSync() }, testTag = "settings_sync_now_btn")
                     SecondaryBtn("Account", { onNavigate(Route.Account) }, testTag = "settings_account_btn")
                 }
+                Eyebrow("SYNC CONFLICT RESOLUTION STRATEGY")
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ConflictStrategy.entries.forEach { st ->
+                        FilterChipPill(
+                            label = when (st) {
+                                ConflictStrategy.NEWEST_WINS -> "Newest Wins"
+                                ConflictStrategy.KEEP_LOCAL -> "Keep Local"
+                                ConflictStrategy.OVERWRITE_LOCAL -> "Overwrite Local"
+                            },
+                            selected = syncStrategy == st,
+                            onClick = { vm.setSyncConflictStrategy(st) },
+                            testTag = "settings_sync_strategy_${st.name.lowercase()}",
+                        )
+                    }
+                }
             }
 
             LifeosCard {
-                Eyebrow("DATA, AUTO-BACKUPS & INTEGRITY")
+                Eyebrow("DATA, ENCRYPTED BACKUPS & INTEGRITY")
                 MutedText("Local Room store · $pendingCount pending sync · ${snapshots.size} local auto-backup(s)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryBtn("Export JSON", icon = Icons.Outlined.Backup, onClick = { exportJsonLauncher.launch("lifeos-backup-${todayDateKey()}.json") }, modifier = Modifier.weight(1f), testTag = "settings_export_json_btn")
-                    SecondaryBtn("Restore JSON", icon = Icons.Outlined.Restore, onClick = { importJsonLauncher.launch(arrayOf("application/json", "*/*")) }, modifier = Modifier.weight(1f), testTag = "settings_import_json_btn")
+                    SecondaryBtn("Restore File", icon = Icons.Outlined.Restore, onClick = { importJsonLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*")) }, modifier = Modifier.weight(1f), testTag = "settings_import_json_btn")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryBtn("Encrypted Export", icon = Icons.Outlined.Backup, onClick = { showEncryptedExportDialog = true }, modifier = Modifier.weight(1f), testTag = "settings_export_encrypted_btn")
                     SecondaryBtn("Snapshot Now", onClick = {
                         scope.launch {
                             vm.createAutoBackupNow()
@@ -256,6 +305,8 @@ fun SettingsScreen(
                                 .onFailure { vm.showMessage(it.message ?: "Snapshot failed") }
                         }
                     }, modifier = Modifier.weight(1f), testTag = "settings_snapshot_now_btn")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SecondaryBtn("Share CSV", icon = Icons.Outlined.Share, onClick = {
                         vm.shareCsvExport()?.let { context.startActivity(android.content.Intent.createChooser(it, "Share LIFEOS CSV")) }
                     }, modifier = Modifier.weight(1f), testTag = "settings_export_csv_btn")
@@ -271,6 +322,7 @@ fun SettingsScreen(
                         LifeosCard(backgroundColor = c.surface2, onClick = {
                             val raw = vm.readAutoBackupSnapshot(snap.fileName)
                             if (raw != null) {
+                                pendingRestorePassphrase = null
                                 pendingRestoreJson = raw
                                 pendingRestoreReport = vm.validateJsonBackup(raw)
                             }
@@ -281,8 +333,67 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            LifeosCard(accentBorder = c.bad, backgroundColor = c.badBg) {
+                Eyebrow("DANGER ZONE — SECURE DATA WIPE", color = c.badText)
+                MutedText("Permanently erase all Room tables, encrypted Vault secrets, API keys, and local backup snapshots.")
+                DangerBtn(
+                    label = "Secure Wipe All Local Data",
+                    onClick = { showWipeConfirmDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "settings_wipe_all_btn",
+                )
+            }
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    if (showEncryptedExportDialog) {
+        EncryptedBackupPassphraseDialog(
+            title = "Encrypt Backup (AES-256-GCM)",
+            subtitle = "Enter a passphrase to encrypt your backup with PBKDF2-HMAC-SHA256 + AES-256-GCM.",
+            confirmLabel = "Encrypt & Save",
+            inputTestTag = "backup_encrypt_passphrase_input",
+            confirmTestTag = "backup_encrypt_confirm_btn",
+            onConfirm = { pass ->
+                showEncryptedExportDialog = false
+                exportPassphraseForSave = pass
+                exportEncryptedLauncher.launch("lifeos-backup-${todayDateKey()}.lifeosenc")
+            },
+            onDismiss = { showEncryptedExportDialog = false },
+        )
+    }
+
+    pendingEncryptedRawToDecrypt?.let { encryptedRaw ->
+        EncryptedBackupPassphraseDialog(
+            title = "Decrypt Backup File",
+            subtitle = "Enter the passphrase used when exporting this encrypted LIFEOS backup.",
+            confirmLabel = "Decrypt & Inspect",
+            inputTestTag = "backup_decrypt_passphrase_input",
+            confirmTestTag = "backup_decrypt_confirm_btn",
+            onConfirm = { pass ->
+                val (plain, report) = vm.decryptAndValidateBackup(encryptedRaw, pass)
+                if (plain != null) {
+                    pendingEncryptedRawToDecrypt = null
+                    pendingRestorePassphrase = pass
+                    pendingRestoreJson = encryptedRaw
+                    pendingRestoreReport = report
+                } else {
+                    vm.showMessage(report.errors.firstOrNull() ?: "Decryption failed.")
+                }
+            },
+            onDismiss = { pendingEncryptedRawToDecrypt = null },
+        )
+    }
+
+    if (showWipeConfirmDialog) {
+        SecureWipeConfirmDialog(
+            onConfirmWipe = {
+                showWipeConfirmDialog = false
+                scope.launch { vm.secureWipeAllData() }
+            },
+            onDismiss = { showWipeConfirmDialog = false },
+        )
     }
 
     pendingRestoreReport?.let { report ->
@@ -290,17 +401,19 @@ fun SettingsScreen(
             report = report,
             onConfirmRestore = { strategy ->
                 val raw = pendingRestoreJson
+                val pass = pendingRestorePassphrase
                 pendingRestoreJson = null
+                pendingRestorePassphrase = null
                 pendingRestoreReport = null
                 if (raw != null) {
                     scope.launch {
-                        vm.importJsonBackup(raw, strategy)
+                        vm.importMaybeEncryptedBackup(raw, pass, strategy)
                             .onSuccess { count -> vm.showMessage("Restored $count records ($strategy).") }
                             .onFailure { err -> vm.showMessage(err.message ?: "Restore failed.") }
                     }
                 }
             },
-            onDismiss = { pendingRestoreJson = null; pendingRestoreReport = null },
+            onDismiss = { pendingRestoreJson = null; pendingRestorePassphrase = null; pendingRestoreReport = null },
         )
     }
 

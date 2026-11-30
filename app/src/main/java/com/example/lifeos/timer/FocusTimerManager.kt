@@ -87,7 +87,7 @@ object FocusTimerManager {
                 ensureTicker(app)
             }
         } else {
-            val isPaused = !running && pausedSecs in 1 until totalSecs
+            val isPaused = !running && (pausedSecs in 1 until totalSecs || (sessionId.isNotBlank() && pausedSecs > 0))
             _state.value = FocusTimerState(
                 totalMinutes = totalMins,
                 totalSeconds = totalSecs,
@@ -283,6 +283,17 @@ object FocusTimerManager {
                     )
                     store.put("focus_sessions", rec.id, rec)
                     LifeosReliability.logAudit(dao, "timer", "info", "Logged focus sprint ($loggedMins min)")
+                    val db = LifeosDatabase.getInstance(app)
+                    val repo = com.example.lifeos.data.repository.LifeosRepository(app, db, dao = dao, store = store)
+                    com.example.lifeos.domain.usecase.AutomationEngineUseCase(repo).processTriggerEvent(
+                        com.example.lifeos.domain.AutomationTriggerEvent(
+                            eventId = "focus_$effectiveSessionId",
+                            triggerType = com.example.lifeos.domain.AutomationTriggerType.FOCUS_SESSION_FINISHED,
+                            sourceRecordId = rec.id,
+                            sourceTitle = label,
+                            availableMinutes = loggedMins,
+                        ),
+                    )
                 }
             }
         }

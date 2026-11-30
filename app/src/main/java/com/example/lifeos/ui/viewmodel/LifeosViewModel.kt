@@ -8,30 +8,56 @@ import androidx.lifecycle.viewModelScope
 import com.example.lifeos.audio.NotificationAudioPrefs
 import com.example.lifeos.audio.SoundEngine
 import com.example.lifeos.data.assets.AssetRepository
+import com.example.lifeos.data.db.AchievementRecordEntity
+import com.example.lifeos.data.db.AgentAuditEntity
 import com.example.lifeos.data.db.AuditLogEntity
 import com.example.lifeos.data.db.AutoBackupSnapshot
+import com.example.lifeos.data.db.AutomationExecutionEntity
+import com.example.lifeos.data.db.AutomationWorkflowEntity
 import com.example.lifeos.data.db.BackupValidationReport
 import com.example.lifeos.data.db.ConflictStrategy
 import com.example.lifeos.data.db.DatabaseIntegrityReport
+import com.example.lifeos.data.db.DigitalTwinScenarioEntity
+import com.example.lifeos.data.db.KnowledgeEdgeEntity
 import com.example.lifeos.data.db.LifeosDatabase
 import com.example.lifeos.data.db.LifeosReliability
 import com.example.lifeos.data.db.LifeosStore
+import com.example.lifeos.data.db.SystemDiagnosticEntity
+import com.example.lifeos.data.db.VoiceHistoryEntity
+import com.example.lifeos.data.db.AiMemoryEntity
+import com.example.lifeos.data.db.AiUsageLogEntity
+import com.example.lifeos.data.db.UniversalToolExecutionEntity
+import com.example.lifeos.data.remote.AiPlatformService
 import com.example.lifeos.data.remote.CoachContextBuilder
 import com.example.lifeos.data.remote.GeminiClient
 import com.example.lifeos.data.remote.LifeosApiClient
 import com.example.lifeos.data.remote.OAuthProviderInfo
+import com.example.lifeos.data.repository.LifeosRepository
+import com.example.lifeos.data.security.BackupCrypto
 import com.example.lifeos.data.security.SecureStorage
+import com.example.lifeos.device.DeviceIntegrationService
+import com.example.lifeos.domain.AchievementDashboardState
+import com.example.lifeos.domain.AgentPermissionConfig
 import com.example.lifeos.domain.AiProposal
+import com.example.lifeos.domain.AutomationAction
+import com.example.lifeos.domain.AutomationCondition
+import com.example.lifeos.domain.AutomationTriggerEvent
+import com.example.lifeos.domain.AutomationTriggerType
 import com.example.lifeos.domain.Book
 import com.example.lifeos.domain.BookProgress
+import com.example.lifeos.domain.CareerLearningAnalytics
+import com.example.lifeos.domain.CareerObjective
 import com.example.lifeos.domain.CelebrationCategory
 import com.example.lifeos.domain.CelebrationEngine
 import com.example.lifeos.domain.CelebrationPrefs
+import com.example.lifeos.domain.CertificationItem
 import com.example.lifeos.domain.Checkin
 import com.example.lifeos.domain.CoachFormat
 import com.example.lifeos.domain.CoachMessage
+import com.example.lifeos.domain.ConsolidatedAgentPlan
 import com.example.lifeos.domain.DailyReflection
 import com.example.lifeos.domain.DecisionRecord
+import com.example.lifeos.domain.DeviceIntegrationSnapshot
 import com.example.lifeos.domain.Evidence
 import com.example.lifeos.domain.FearSettingWorksheet
 import com.example.lifeos.domain.FeatureRecord
@@ -42,36 +68,79 @@ import com.example.lifeos.domain.HabitLog
 import com.example.lifeos.domain.IntelligenceEngine
 import com.example.lifeos.domain.IntelligencePrivacyConfig
 import com.example.lifeos.domain.IntelligenceReport
+import com.example.lifeos.domain.InterviewPrepItem
+import com.example.lifeos.domain.JobApplication
+import com.example.lifeos.domain.KnowledgeEdgeView
+import com.example.lifeos.domain.KnowledgeNode
+import com.example.lifeos.domain.KnowledgeRelationType
+import com.example.lifeos.domain.LearningResource
+import com.example.lifeos.domain.LearningRoadmap
+import com.example.lifeos.domain.LocationReminderRule
 import com.example.lifeos.domain.Milestone
 import com.example.lifeos.domain.Outcome
+import com.example.lifeos.domain.ParsedVoiceIntent
+import com.example.lifeos.domain.PortfolioProject
+import com.example.lifeos.domain.PredictiveReport
 import com.example.lifeos.domain.QuestionnaireRun
 import com.example.lifeos.domain.Reminder
 import com.example.lifeos.domain.RescheduleChange
 import com.example.lifeos.domain.SchedulePreferences
+import com.example.lifeos.domain.SkillGapItem
+import com.example.lifeos.domain.SkillItem
 import com.example.lifeos.domain.SmartSchedulePlan
 import com.example.lifeos.domain.SmartScheduler
+import com.example.lifeos.domain.SystemHealthDashboard
 import com.example.lifeos.domain.TaskItem
 import com.example.lifeos.domain.Template
+import com.example.lifeos.domain.TwinAssumptions
+import com.example.lifeos.domain.TwinScenarioDomain
+import com.example.lifeos.domain.TwinSimulationResult
 import com.example.lifeos.domain.VaultIndexItem
 import com.example.lifeos.domain.VaultSecret
+import com.example.lifeos.domain.VoiceExecutionResult
+import com.example.lifeos.domain.VoiceSettings
 import com.example.lifeos.domain.WisdomData
 import com.example.lifeos.domain.WorkspaceDef
 import com.example.lifeos.domain.WorkspaceRecord
+import com.example.lifeos.domain.achievement.AchievementEngine
 import com.example.lifeos.domain.buildProgressCsv
+import com.example.lifeos.domain.career.CareerLearningEngine
 import com.example.lifeos.domain.computeDailyVictoryScore
 import com.example.lifeos.domain.dateKeyFromMillis
 import com.example.lifeos.domain.detectHabitTimingStatus
+import com.example.lifeos.domain.diagnostics.CrashDiagnosticsRecorder
 import com.example.lifeos.domain.habitConsistencyPercent
 import com.example.lifeos.domain.habitStreaks
 import com.example.lifeos.domain.isHabitDelayed
+import com.example.lifeos.domain.knowledge.KnowledgeGraphEngine
+import com.example.lifeos.domain.outcomePercent
+import com.example.lifeos.domain.predictive.PredictiveEngine
 import com.example.lifeos.domain.summarizeWellbeing
 import com.example.lifeos.domain.todayDateKey
+import com.example.lifeos.domain.AiPlatformPrefs
+import com.example.lifeos.domain.AiPlatformResponse
+import com.example.lifeos.domain.AiProviderConfig
+import com.example.lifeos.domain.AiProviderTestResult
+import com.example.lifeos.domain.AutomationDryRunResult
+import com.example.lifeos.domain.CommandCenterLayoutConfig
+import com.example.lifeos.domain.CommandCenterWidgetId
+import com.example.lifeos.domain.DuplicateCandidate
+import com.example.lifeos.domain.PersonalPerformanceReport
+import com.example.lifeos.domain.UniversalToolOutcome
+import com.example.lifeos.domain.UniversalToolRequest
+import com.example.lifeos.domain.tools.UniversalToolRegistry
+import com.example.lifeos.domain.twin.DigitalTwinEngine
+import com.example.lifeos.domain.usecase.AutomationEngineUseCase
+import com.example.lifeos.domain.usecase.SystemDiagnosticsUseCase
+import com.example.lifeos.domain.usecase.VoiceCommandUseCase
 import com.example.lifeos.notifications.ReminderScheduler
 import com.example.lifeos.sync.AutoBackupWorker
+import com.example.lifeos.sync.AutomationWorker
 import com.example.lifeos.sync.SyncWorker
 import com.example.lifeos.timer.FocusTimerManager
 import com.example.lifeos.ui.components.CelebrationEvent
 import com.example.lifeos.ui.theme.ThemeMode
+import com.example.lifeos.voice.AndroidVoiceEngine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -86,10 +155,20 @@ import java.util.UUID
 
 class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     private val db = LifeosDatabase.getInstance(app)
-    val store = LifeosStore(db.lifeosDao())
-    val assets = AssetRepository(app)
-    val secureStorage = SecureStorage(app)
-    val apiClient = LifeosApiClient(app, secureStorage)
+    val repo = LifeosRepository(app, db)
+    val store = repo.store
+    val assets = repo.assets
+    val secureStorage = repo.secureStorage
+    val apiClient = repo.apiClient
+    val voiceEngine = AndroidVoiceEngine(app)
+    val deviceService = DeviceIntegrationService(app)
+    val automationUseCase = AutomationEngineUseCase(repo)
+    val toolRegistry = UniversalToolRegistry(repo)
+    val aiPlatform = AiPlatformService(repo, toolRegistry)
+    val voiceUseCase = VoiceCommandUseCase(repo, toolRegistry)
+    val diagnosticsUseCase = SystemDiagnosticsUseCase(repo)
+    private val nine = LifeosNineDelegate(app, repo, deviceService, automationUseCase, voiceUseCase, diagnosticsUseCase)
+    private val ten = LifeosTenDelegate(app, repo, toolRegistry, aiPlatform, automationUseCase)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     val books: List<Book> get() = assets.books
@@ -172,13 +251,87 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     private val _coachSending = MutableStateFlow(false)
     val coachSending: StateFlow<Boolean> = _coachSending.asStateFlow()
 
+    // ---- LIFEOS 9.0 StateFlows ----
+    val voiceHistory: StateFlow<List<VoiceHistoryEntity>> = repo.observeVoiceHistory(60).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val knowledgeEdges: StateFlow<List<KnowledgeEdgeEntity>> = repo.observeKnowledgeEdges().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val automationWorkflows: StateFlow<List<AutomationWorkflowEntity>> = repo.observeAutomationWorkflows().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val automationExecutions: StateFlow<List<AutomationExecutionEntity>> = repo.observeAutomationExecutions(100).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val digitalTwinScenarios: StateFlow<List<DigitalTwinScenarioEntity>> = repo.observeDigitalTwinScenarios().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val agentAudits: StateFlow<List<AgentAuditEntity>> = repo.observeAgentAudits(100).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val unlockedAchievements: StateFlow<List<AchievementRecordEntity>> = repo.observeAchievements().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val systemDiagnostics: StateFlow<List<SystemDiagnosticEntity>> = repo.observeSystemDiagnostics(100).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val careerObjectives: StateFlow<List<CareerObjective>> = store.observeList<CareerObjective>("career_objectives").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val skillsInventory: StateFlow<List<SkillItem>> = store.observeList<SkillItem>("skills_inventory").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val learningRoadmaps: StateFlow<List<LearningRoadmap>> = store.observeList<LearningRoadmap>("learning_roadmaps").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val certifications: StateFlow<List<CertificationItem>> = store.observeList<CertificationItem>("certifications").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val learningResources: StateFlow<List<LearningResource>> = store.observeList<LearningResource>("learning_resources").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val portfolioProjects: StateFlow<List<PortfolioProject>> = store.observeList<PortfolioProject>("portfolio_projects").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val interviewPrepItems: StateFlow<List<InterviewPrepItem>> = store.observeList<InterviewPrepItem>("interview_prep").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val jobApplications: StateFlow<List<JobApplication>> = store.observeList<JobApplication>("job_applications").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val executionProjects: StateFlow<List<FeatureRecord>> = store.observeList<FeatureRecord>("execution_projects").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val voiceSettings: StateFlow<VoiceSettings> = store.observeMeta("prefs.voice").map { raw ->
+        raw?.let { runCatching { json.decodeFromString<VoiceSettings>(it) }.getOrNull() } ?: VoiceSettings()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VoiceSettings())
+
+    val agentPermissions: StateFlow<AgentPermissionConfig> = store.observeMeta("prefs.agent_permissions").map { raw ->
+        raw?.let { runCatching { json.decodeFromString<AgentPermissionConfig>(it) }.getOrNull() } ?: AgentPermissionConfig()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AgentPermissionConfig())
+
+    val locationReminderRules: StateFlow<List<LocationReminderRule>> = store.observeMeta("prefs.location_rules").map { raw ->
+        raw?.let { runCatching { json.decodeFromString<List<LocationReminderRule>>(it) }.getOrNull() } ?: emptyList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _voicePendingConfirmation = MutableStateFlow<Pair<ParsedVoiceIntent, String>?>(null)
+    val voicePendingConfirmation: StateFlow<Pair<ParsedVoiceIntent, String>?> = _voicePendingConfirmation.asStateFlow()
+    private val _latestAgentPlan = MutableStateFlow<ConsolidatedAgentPlan?>(null)
+    val latestAgentPlan: StateFlow<ConsolidatedAgentPlan?> = _latestAgentPlan.asStateFlow()
+    private val _agentRunning = MutableStateFlow(false)
+    val agentRunning: StateFlow<Boolean> = _agentRunning.asStateFlow()
+    private val _deviceSnapshot = MutableStateFlow(deviceService.collectSnapshot(voiceEngine.ttsReady.value))
+    val deviceSnapshot: StateFlow<DeviceIntegrationSnapshot> = _deviceSnapshot.asStateFlow()
+    private val _healthDashboard = MutableStateFlow<SystemHealthDashboard?>(null)
+    val healthDashboard: StateFlow<SystemHealthDashboard?> = _healthDashboard.asStateFlow()
+
+    // ---- LIFEOS 10.0 StateFlows ----
+    val aiMemories: StateFlow<List<AiMemoryEntity>> = repo.observeAiMemories().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val aiUsageLogs: StateFlow<List<AiUsageLogEntity>> = repo.observeAiUsageLogs(100).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val universalToolExecutions: StateFlow<List<UniversalToolExecutionEntity>> = repo.observeUniversalToolExecutions(100).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val automationEmergencyDisabled: StateFlow<Boolean> = repo.observeAutomationEmergencyDisabled().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val aiPlatformPrefs: StateFlow<AiPlatformPrefs> = store.observeMeta(AiPlatformService.META_KEY).map { raw ->
+        raw?.let { runCatching { json.decodeFromString<AiPlatformPrefs>(it) }.getOrNull() } ?: AiPlatformPrefs()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AiPlatformPrefs())
+
+    val commandCenterLayout: StateFlow<CommandCenterLayoutConfig> = store.observeMeta(LifeosTenDelegate.COMMAND_CENTER_LAYOUT_META).map { raw ->
+        raw?.let { runCatching { json.decodeFromString<CommandCenterLayoutConfig>(it) }.getOrNull() } ?: CommandCenterLayoutConfig()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CommandCenterLayoutConfig())
+
+    val syncConflictStrategy: StateFlow<ConflictStrategy> = store.observeMeta(LifeosTenDelegate.SYNC_CONFLICT_STRATEGY_META).map { raw ->
+        raw?.let { runCatching { ConflictStrategy.valueOf(it) }.getOrNull() } ?: ConflictStrategy.NEWEST_WINS
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ConflictStrategy.NEWEST_WINS)
+
+    private val _lastAiResponseMeta = MutableStateFlow<AiPlatformResponse?>(null)
+    val lastAiResponseMeta: StateFlow<AiPlatformResponse?> = _lastAiResponseMeta.asStateFlow()
+    private val _offlineQueueCount = MutableStateFlow(apiClient.pendingQueueSize())
+    val offlineQueueCount: StateFlow<Int> = _offlineQueueCount.asStateFlow()
+
     private var backgroundPausedAt: Long = 0L
 
     init {
+        CrashDiagnosticsRecorder.install(app)
         FocusTimerManager.syncFromDisk(app)
         SyncWorker.schedulePeriodic(app)
         AutoBackupWorker.scheduleDaily(app)
+        AutomationWorker.schedulePeriodic(app)
         ReminderScheduler.syncDailyRitualAlarms(app, _audioPrefs.value)
+        viewModelScope.launch { repo.ensureStarterWorkflows() }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        voiceEngine.release()
     }
 
     fun showMessage(msg: String) { _bannerMessage.value = msg }
@@ -348,6 +501,17 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
         store.put("milestones", milestone.id, milestone.copy(completed = nextDone, completedAt = if (nextDone) System.currentTimeMillis() else null), milestone.createdAt)
         if (nextDone) {
             evaluateAndTriggerCelebration(CelebrationCategory.GOAL_MILESTONE, milestone.id, "Milestone Reached!", milestone.title)
+            runCatching {
+                automationUseCase.processTriggerEvent(
+                    AutomationTriggerEvent(
+                        eventId = "ms_${milestone.id}_${todayDateKey()}",
+                        triggerType = AutomationTriggerType.GOAL_MILESTONE_REACHED,
+                        sourceRecordId = milestone.id,
+                        sourceTitle = milestone.title,
+                    ),
+                )
+            }
+            syncAchievementsNow()
         }
     }
     suspend fun updateMilestone(milestone: Milestone, newTitle: String, newDate: String?) {
@@ -376,6 +540,21 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             evaluateAndTriggerCelebration(CelebrationCategory.TASK_COMPLETED, task.id, "Task Completed!", task.title)
         }
+        runCatching {
+            val linkedGoal = task.goalId?.let { gid -> goals.value.firstOrNull { it.id == gid } }
+            automationUseCase.processTriggerEvent(
+                AutomationTriggerEvent(
+                    eventId = "task_${task.id}_done",
+                    triggerType = AutomationTriggerType.TASK_COMPLETED,
+                    sourceRecordId = task.id,
+                    sourceTitle = task.title,
+                    priority = task.priority,
+                    completionStatus = "completed",
+                    goalProgressPct = linkedGoal?.let { outcomePercent(it) },
+                ),
+            )
+        }
+        syncAchievementsNow()
     }
     suspend fun reopenTask(task: TaskItem) { store.put("tasks", task.id, task.copy(status = "not_started", completedAt = null), task.createdAt) }
     suspend fun updateTask(task: TaskItem, title: String, priority: String, dueAt: String?, goalId: String? = task.goalId, milestoneId: String? = task.milestoneId, estimatedMinutes: Int? = task.estimatedMinutes, scheduledStartHour: Int? = task.scheduledStartHour, isManualSchedule: Boolean = task.isManualSchedule) {
@@ -471,6 +650,17 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
         if (habit != null && habitConsistencyPercent(habit, habitLogs.value + log, 7) >= 85) {
             evaluateAndTriggerCelebration(CelebrationCategory.WEEKLY_ACHIEVEMENT, "weekly_${habit.id}", "Weekly Habit Consistency!", "${habit.title} hit >=85% this week.")
         }
+        runCatching {
+            automationUseCase.processTriggerEvent(
+                AutomationTriggerEvent(
+                    eventId = "hab_${habitId}_$key",
+                    triggerType = AutomationTriggerType.HABIT_COMPLETED,
+                    sourceRecordId = habitId,
+                    sourceTitle = habit?.title ?: "Habit",
+                ),
+            )
+        }
+        syncAchievementsNow()
     }
     suspend fun recoverHabitMissedDay(habitId: String, dateKey: String, note: String = "Grace day recovery") {
         val existing = habitLogs.value.firstOrNull { it.habitId == habitId && it.dateKey == dateKey }
@@ -478,6 +668,7 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
             val log = HabitLog(UUID.randomUUID().toString(), habitId = habitId, dateKey = dateKey, value = 1.0, note = note, timingStatus = "recovered")
             store.put("habit_logs", log.id, log)
             showMessage("Recovered $dateKey without losing momentum.")
+            syncAchievementsNow()
         }
     }
     suspend fun undoHabitToday(habitId: String) {
@@ -493,7 +684,24 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun deleteFocusPreset(id: String) = store.remove(id)
 
     // ---- Feature Modules, Reflections, Decisions, Vault ----
-    suspend fun saveFeatureRecord(collection: String, record: FeatureRecord) { store.put(collection, record.id, record, record.createdAt.takeIf { it > 0L }) }
+    suspend fun saveFeatureRecord(collection: String, record: FeatureRecord) {
+        store.put(collection, record.id, record, record.createdAt.takeIf { it > 0L })
+        if (collection == "finance_entries") {
+            val amt = record.fields["amount"]?.toDoubleOrNull() ?: 0.0
+            runCatching {
+                automationUseCase.processTriggerEvent(
+                    AutomationTriggerEvent(
+                        eventId = "fin_${record.id}",
+                        triggerType = AutomationTriggerType.NEW_FINANCIAL_TRANSACTION,
+                        sourceRecordId = record.id,
+                        sourceTitle = record.fields["title"] ?: "Finance transaction",
+                        transactionAmount = amt,
+                        metadataText = "${record.status} ${record.fields["category"].orEmpty()}",
+                    ),
+                )
+            }
+        }
+    }
     suspend fun deleteFeatureRecord(id: String) = store.remove(id)
     suspend fun toggleProjectSubtask(collection: String, project: FeatureRecord, subId: String) {
         val next = project.subtasks.map { if (it.id == subId) it.copy(done = !it.done) else it }
@@ -535,17 +743,19 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
                 fearWorksheets = fearWorksheets.value, privacy = intelligencePrivacy.value,
             )
             val sys = GeminiClient.buildCoachSystem(goals.value, tasks.value, extra = extraSystem, contextBundle = bundle)
-            val result = GeminiClient.askGemini(secureStorage.getGeminiApiKey(), sys, coachMessages.value, clean, _geminiModel.value)
-            when (result) {
-                is GeminiClient.AskResult.Success -> {
-                    val assistantId = UUID.randomUUID().toString()
-                    val (stripped, proposals) = CoachFormat.parseAiProposals(result.text, assistantId, "AI Coach (${_geminiModel.value})")
-                    store.put("coach_messages", assistantId, CoachMessage(assistantId, role = "assistant", content = stripped.ifBlank { result.text }, status = "sent", goalId = goalId))
-                    proposals.forEach { prop -> store.put("ai_proposals", prop.id, prop) }
-                }
-                is GeminiClient.AskResult.Failure -> store.put("coach_messages", userMsg.id, userMsg.copy(status = "failed"), userMsg.createdAt)
+            val aiResp = ten.chatWithAiPlatform(sys, coachMessages.value, clean, intelligencePrivacy.value, agentPermissions.value)
+            _lastAiResponseMeta.value = aiResp
+            if (aiResp.error == null && aiResp.text.isNotBlank()) {
+                val assistantId = UUID.randomUUID().toString()
+                val sourceLabel = "${aiResp.usedProviderType.label} (${aiResp.usedModel})"
+                val (stripped, proposals) = CoachFormat.parseAiProposals(aiResp.text, assistantId, sourceLabel)
+                store.put("coach_messages", assistantId, CoachMessage(assistantId, role = "assistant", content = stripped.ifBlank { aiResp.text }, status = "sent", goalId = goalId))
+                proposals.forEach { prop -> store.put("ai_proposals", prop.id, prop) }
+                GeminiClient.AskResult.Success(aiResp.text)
+            } else {
+                store.put("coach_messages", userMsg.id, userMsg.copy(status = "failed"), userMsg.createdAt)
+                GeminiClient.AskResult.Failure("error", aiResp.error ?: "AI request failed.")
             }
-            result
         } finally {
             _coachSending.value = false
         }
@@ -649,4 +859,312 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun exchangeOauthCode(code: String) = apiClient.exchangeOauthCode(code).also { if (it.isSuccess) _sessionEmail.value = secureStorage.getSessionEmail() }
     suspend fun fetchOauthProviders(): List<OAuthProviderInfo> = apiClient.fetchOauthProviders()
     suspend fun logoutServer() { apiClient.logout(); _sessionEmail.value = "" }
+
+    // ===================== LIFEOS 9.0 ACTIONS =====================
+
+    // 9.1 Voice Intelligence
+    fun updateVoiceSettings(next: VoiceSettings) {
+        viewModelScope.launch { store.setMeta("prefs.voice", json.encodeToString(next)) }
+    }
+    fun startVoiceListening(onNavigateKey: ((String) -> Unit)? = null) {
+        voiceEngine.startListening(voiceSettings.value) { spoken ->
+            viewModelScope.launch {
+                val res = processVoiceTranscript(spoken)
+                if (res is VoiceExecutionResult.Executed && res.navigateTo != null) {
+                    onNavigateKey?.invoke(res.navigateTo)
+                }
+            }
+        }
+    }
+    fun stopVoiceListening() = voiceEngine.stopListening()
+    fun speakText(text: String) = voiceEngine.speak(text, voiceSettings.value)
+    fun stopSpeaking() = voiceEngine.stopSpeaking()
+
+    suspend fun processVoiceTranscript(transcript: String, confirmed: Boolean = false): VoiceExecutionResult {
+        val settings = voiceSettings.value
+        val result = nine.runVoiceTranscript(transcript, settings, confirmed, intelligencePrivacy.value)
+        when (result) {
+            is VoiceExecutionResult.NeedsConfirmation -> {
+                _voicePendingConfirmation.value = result.intent to result.prompt
+                if (settings.autoSpeakResponses) voiceEngine.speak(result.prompt, settings)
+            }
+            is VoiceExecutionResult.Executed -> {
+                _voicePendingConfirmation.value = null
+                if (settings.autoSpeakResponses) voiceEngine.speak(result.spokenMessage, settings)
+                syncAchievementsNow()
+            }
+            is VoiceExecutionResult.Rejected -> {
+                _voicePendingConfirmation.value = null
+                if (settings.autoSpeakResponses) voiceEngine.speak(result.reason, settings)
+            }
+        }
+        return result
+    }
+
+    suspend fun confirmPendingVoiceAction(): VoiceExecutionResult? {
+        val pending = _voicePendingConfirmation.value ?: return null
+        _voicePendingConfirmation.value = null
+        val res = nine.confirmVoiceIntent(pending.first, voiceSettings.value, intelligencePrivacy.value)
+        if (res is VoiceExecutionResult.Executed && voiceSettings.value.autoSpeakResponses) {
+            voiceEngine.speak(res.spokenMessage, voiceSettings.value)
+        }
+        return res
+    }
+    fun cancelPendingVoiceAction() { _voicePendingConfirmation.value = null }
+    suspend fun clearVoiceHistory() = repo.clearVoiceHistory()
+
+    // 9.2 Multi-Agent Intelligence
+    fun updateAgentPermissions(config: AgentPermissionConfig) {
+        viewModelScope.launch { store.setMeta("prefs.agent_permissions", json.encodeToString(config)) }
+    }
+    suspend fun runMultiAgentOrchestration(objective: String): ConsolidatedAgentPlan {
+        _agentRunning.value = true
+        return try {
+            val plan = nine.runMultiAgentCouncil(
+                objective = objective, goals = goals.value, milestones = milestones.value,
+                tasks = tasks.value, checkins = checkins.value, habits = habits.value,
+                habitLogs = habitLogs.value, focusSessions = focusSessions.value,
+                financeEntries = financeEntries.value, wellbeingEntries = wellbeingEntries.value,
+                knowledgeNotes = knowledgeNotes.value, careerObjectives = careerObjectives.value,
+                skills = skillsInventory.value, roadmaps = learningRoadmaps.value,
+                privacy = intelligencePrivacy.value, perms = agentPermissions.value,
+                geminiApiKey = secureStorage.getGeminiApiKey(), geminiModel = secureStorage.getGeminiModel(),
+            )
+            _latestAgentPlan.value = plan
+            plan
+        } finally {
+            _agentRunning.value = false
+        }
+    }
+
+    // 9.3 Predictive Life Intelligence
+    fun computePredictiveReport(nowMillis: Long = System.currentTimeMillis()): PredictiveReport =
+        PredictiveEngine.evaluateAll(
+            goals = goals.value, milestones = milestones.value, tasks = tasks.value,
+            checkins = checkins.value, habits = habits.value, habitLogs = habitLogs.value,
+            focusSessions = focusSessions.value, financeEntries = financeEntries.value,
+            wellbeingEntries = wellbeingEntries.value, skills = skillsInventory.value,
+            roadmaps = learningRoadmaps.value, careerObjectives = careerObjectives.value,
+            dailyCapacityMinutes = schedulePrefs.value.capacityMinutesPerDay(), nowMillis = nowMillis,
+        )
+
+    // 9.4 Personal Knowledge Graph
+    fun buildKnowledgeNodes(): List<KnowledgeNode> = KnowledgeGraphEngine.buildAllNodes(
+        goals = goals.value, milestones = milestones.value, tasks = tasks.value,
+        projects = executionProjects.value, habits = habits.value, books = books,
+        notes = knowledgeNotes.value, decisions = decisions.value,
+        questionnaireRuns = questionnaireRuns.value, templates = templates,
+        skills = skillsInventory.value, roadmaps = learningRoadmaps.value,
+        careerObjectives = careerObjectives.value, privacy = intelligencePrivacy.value,
+    )
+    fun resolveKnowledgeEdges(nodes: List<KnowledgeNode>): List<KnowledgeEdgeView> =
+        KnowledgeGraphEngine.resolveEdges(knowledgeEdges.value, nodes)
+    suspend fun createKnowledgeEdge(from: KnowledgeNode, to: KnowledgeNode, relation: KnowledgeRelationType, label: String = "", notes: String = "") {
+        nine.createKnowledgeEdge(from.id, from.type.key, to.id, to.type.key, relation, label, notes)
+    }
+    suspend fun updateKnowledgeEdge(edge: KnowledgeEdgeEntity) = repo.saveKnowledgeEdge(edge.copy(updatedAt = System.currentTimeMillis()))
+    suspend fun deleteKnowledgeEdge(id: String) = repo.deleteKnowledgeEdge(id)
+    suspend fun summarizeKnowledgeNode(node: KnowledgeNode, related: List<KnowledgeNode>, edges: List<KnowledgeEdgeView>): String =
+        nine.summarizeKnowledgeNode(node, related, edges, agentPermissions.value.useGeminiEnrichment, secureStorage.getGeminiApiKey(), secureStorage.getGeminiModel())
+
+    // 9.5 Automation Studio
+    suspend fun saveAutomationWorkflow(
+        id: String? = null,
+        name: String,
+        description: String,
+        triggerType: AutomationTriggerType,
+        conditions: List<AutomationCondition>,
+        actions: List<AutomationAction>,
+        requireApproval: Boolean,
+        cooldownMinutes: Int = 60,
+        maxRunsPerDay: Int = 5,
+    ) = nine.saveAutomationWorkflow(id, name, description, triggerType, conditions, actions, requireApproval, cooldownMinutes, maxRunsPerDay)
+
+    suspend fun toggleAutomationWorkflow(wf: AutomationWorkflowEntity, enabled: Boolean? = null, userPermitted: Boolean? = null) {
+        repo.saveAutomationWorkflow(
+            wf.copy(
+                enabled = enabled ?: wf.enabled,
+                userPermitted = userPermitted ?: wf.userPermitted,
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+    suspend fun deleteAutomationWorkflow(id: String) = repo.deleteAutomationWorkflow(id)
+    suspend fun triggerAutomationEvent(event: AutomationTriggerEvent) = automationUseCase.processTriggerEvent(event)
+    suspend fun approveAutomationExecution(executionId: String) = automationUseCase.approvePendingExecution(executionId)
+    suspend fun rejectAutomationExecution(executionId: String) = automationUseCase.rejectPendingExecution(executionId)
+    suspend fun retryDueAutomations(): Int = automationUseCase.processDueRetries()
+
+    // 9.6 Personal Digital Twin
+    fun computeTwinBaseline(): TwinAssumptions = DigitalTwinEngine.computeBaselineAssumptions(
+        goals = goals.value, tasks = tasks.value, habits = habits.value, habitLogs = habitLogs.value,
+        focusSessions = focusSessions.value, financeEntries = financeEntries.value,
+        wellbeingEntries = wellbeingEntries.value, skills = skillsInventory.value,
+    )
+    fun simulateTwinScenario(domain: TwinScenarioDomain, baseline: TwinAssumptions, alternative: TwinAssumptions): TwinSimulationResult =
+        DigitalTwinEngine.simulate(
+            domain = domain, baseline = baseline, alternative = alternative,
+            activeGoalsCount = goals.value.count { it.status == "active" },
+            openTasksCount = tasks.value.count { it.status == "not_started" || it.status == "in_progress" },
+        )
+    suspend fun saveTwinScenario(name: String, domain: TwinScenarioDomain, assumptions: TwinAssumptions, result: TwinSimulationResult) =
+        nine.saveTwinScenario(null, name, domain, computeTwinBaseline(), assumptions, result)
+    suspend fun deleteTwinScenario(id: String) = repo.deleteDigitalTwinScenario(id)
+
+    // 9.7 Career & Learning Intelligence
+    suspend fun saveCareerObjective(item: CareerObjective) { store.put("career_objectives", item.id, item, item.createdAt.takeIf { it > 0L }) }
+    suspend fun deleteCareerObjective(id: String) = store.remove(id)
+    suspend fun saveSkillItem(item: SkillItem) { store.put("skills_inventory", item.id, item, item.createdAt.takeIf { it > 0L }) }
+    suspend fun deleteSkillItem(id: String) = store.remove(id)
+    suspend fun saveLearningRoadmap(item: LearningRoadmap) { store.put("learning_roadmaps", item.id, item, item.createdAt.takeIf { it > 0L }) }
+    suspend fun deleteLearningRoadmap(id: String) = store.remove(id)
+    suspend fun saveCertification(item: CertificationItem) { store.put("certifications", item.id, item, item.createdAt.takeIf { it > 0L }) }
+    suspend fun deleteCertification(id: String) = store.remove(id)
+    suspend fun saveLearningResource(item: LearningResource) { store.put("learning_resources", item.id, item, item.createdAt.takeIf { it > 0L }) }
+    suspend fun deleteLearningResource(id: String) = store.remove(id)
+    suspend fun savePortfolioProject(item: PortfolioProject) { store.put("portfolio_projects", item.id, item, item.createdAt.takeIf { it > 0L }) }
+    suspend fun deletePortfolioProject(id: String) = store.remove(id)
+    suspend fun saveInterviewPrep(item: InterviewPrepItem) { store.put("interview_prep", item.id, item, item.createdAt.takeIf { it > 0L }) }
+    suspend fun deleteInterviewPrep(id: String) = store.remove(id)
+    suspend fun saveJobApplication(item: JobApplication) { store.put("job_applications", item.id, item, item.createdAt.takeIf { it > 0L }) }
+    suspend fun deleteJobApplication(id: String) = store.remove(id)
+    fun analyzeSkillGaps(): List<SkillGapItem> = CareerLearningEngine.analyzeSkillGaps(careerObjectives.value, skillsInventory.value)
+    fun computeCareerAnalytics(): CareerLearningAnalytics = CareerLearningEngine.computeAnalytics(
+        objectives = careerObjectives.value, skills = skillsInventory.value, roadmaps = learningRoadmaps.value,
+        certifications = certifications.value, interviewItems = interviewPrepItems.value, applications = jobApplications.value,
+    )
+    suspend fun convertCareerObjectiveToProposals(objective: CareerObjective): Int =
+        nine.queueCareerProposals(objective, skillsInventory.value)
+
+    // 9.8 Device Integrations
+    fun refreshDeviceIntegrations() { _deviceSnapshot.value = deviceService.collectSnapshot(voiceEngine.ttsReady.value) }
+    fun saveLocationReminderRules(rules: List<LocationReminderRule>) {
+        viewModelScope.launch { store.setMeta("prefs.location_rules", json.encodeToString(rules)) }
+    }
+
+    // 9.9 Achievements & Accountability
+    fun evaluateAchievementsDashboard(): AchievementDashboardState = AchievementEngine.evaluate(
+        goals = goals.value, milestones = milestones.value, tasks = tasks.value,
+        habits = habits.value, habitLogs = habitLogs.value, focusSessions = focusSessions.value,
+        existingUnlocked = unlockedAchievements.value,
+    ).dashboard
+    private fun syncAchievementsNow() {
+        viewModelScope.launch {
+            nine.syncAndEvaluateAchievements(goals.value, milestones.value, tasks.value, habits.value, habitLogs.value, focusSessions.value)
+        }
+    }
+
+    // 9.10 Self-Diagnostics & System Health
+    suspend fun runSystemHealthCheck(probeRemote: Boolean = false): SystemHealthDashboard {
+        val res = diagnosticsUseCase.runFullHealthCheck(probeRemote)
+        _healthDashboard.value = res
+        return res
+    }
+    suspend fun runHealthRecovery(checkId: String): String {
+        val msg = nine.runRecoveryAction(checkId)
+        _healthDashboard.value = diagnosticsUseCase.runFullHealthCheck(false)
+        showMessage(msg)
+        return msg
+    }
+    fun exportDiagnosticsJson(): String {
+        val cur = _healthDashboard.value ?: return "{}"
+        return diagnosticsUseCase.exportDiagnosticsJson(cur)
+    }
+
+    // ===================== LIFEOS 10.0 ACTIONS =====================
+
+    suspend fun saveAiPlatformPrefs(prefs: AiPlatformPrefs) = ten.saveAiPlatformPrefs(prefs)
+    suspend fun setActiveAiProvider(providerId: String) {
+        val cur = aiPlatformPrefs.value
+        val updated = cur.copy(
+            activeProviderId = providerId,
+            providers = cur.providers.map { if (it.id == providerId) it.copy(enabled = true) else it },
+        )
+        ten.saveAiPlatformPrefs(updated)
+    }
+    fun saveCustomProviderApiKey(providerId: String, raw: String): Result<String> =
+        secureStorage.saveProviderApiKey(providerId, raw)
+    suspend fun testAiProvider(config: AiProviderConfig): AiProviderTestResult = ten.testProviderConnection(config)
+    suspend fun addAiMemory(content: String, category: String = "preference", tags: String = "", importance: Int = 3, privacySensitive: Boolean = false) =
+        ten.saveAiMemory(content, category, tags, importance, privacySensitive)
+    suspend fun deleteAiMemory(id: String) = ten.deleteAiMemory(id)
+    suspend fun clearAiUsageLogs() = ten.clearAiUsageLogs()
+
+    suspend fun executeUniversalTool(request: UniversalToolRequest): UniversalToolOutcome =
+        ten.executeUniversalTool(request, intelligencePrivacy.value, agentPermissions.value)
+    suspend fun cancelUniversalTool(executionId: String): Boolean = ten.cancelUniversalTool(executionId)
+
+    suspend fun dryRunAutomationWorkflow(wf: AutomationWorkflowEntity): AutomationDryRunResult =
+        ten.dryRunAutomationWorkflow(wf)
+    suspend fun cancelAutomationExecution(executionId: String): Boolean = ten.cancelAutomationExecution(executionId)
+    suspend fun setAutomationEmergencyDisabled(disabled: Boolean) = ten.setAutomationEmergencyDisabled(disabled)
+
+    fun computePersonalPerformanceReport(periodDays: Int = 7, nowMillis: Long = System.currentTimeMillis()): PersonalPerformanceReport =
+        ten.buildPerformanceReport(
+            periodDays = periodDays,
+            goals = goals.value,
+            milestones = milestones.value,
+            tasks = tasks.value,
+            checkins = checkins.value,
+            habits = habits.value,
+            habitLogs = habitLogs.value,
+            focusSessions = focusSessions.value,
+            financeEntries = financeEntries.value,
+            wellbeingEntries = wellbeingEntries.value,
+            reflections = dailyReflections.value,
+            skills = skillsInventory.value,
+            roadmaps = learningRoadmaps.value,
+            careerObjectives = careerObjectives.value,
+            dailyCapacityMinutes = schedulePrefs.value.capacityMinutesPerDay(),
+            nowMillis = nowMillis,
+        )
+
+    suspend fun autoLinkCareerKnowledgeGraph(): Int =
+        ten.autoLinkCareerKnowledgeGraph(careerObjectives.value, skillsInventory.value, learningRoadmaps.value, goals.value)
+    fun detectKnowledgeDuplicates(nodes: List<KnowledgeNode>): List<DuplicateCandidate> =
+        ten.detectKnowledgeDuplicates(nodes)
+
+    fun toggleCommandCenterWidget(widgetId: CommandCenterWidgetId) {
+        val cur = commandCenterLayout.value
+        val nextHidden = if (widgetId in cur.hiddenWidgets) cur.hiddenWidgets - widgetId else cur.hiddenWidgets + widgetId
+        viewModelScope.launch { ten.saveCommandCenterLayout(cur.copy(hiddenWidgets = nextHidden)) }
+    }
+    fun moveCommandCenterWidget(widgetId: CommandCenterWidgetId, up: Boolean) {
+        val curList = (commandCenterLayout.value.orderedWidgets + CommandCenterWidgetId.entries.filter { it !in commandCenterLayout.value.orderedWidgets }).toMutableList()
+        val idx = curList.indexOf(widgetId)
+        if (idx < 0) return
+        val targetIdx = if (up) idx - 1 else idx + 1
+        if (targetIdx !in curList.indices) return
+        val tmp = curList[idx]
+        curList[idx] = curList[targetIdx]
+        curList[targetIdx] = tmp
+        viewModelScope.launch { ten.saveCommandCenterLayout(commandCenterLayout.value.copy(orderedWidgets = curList)) }
+    }
+    fun setMeasuredBadgesVisible(show: Boolean) {
+        viewModelScope.launch { ten.saveCommandCenterLayout(commandCenterLayout.value.copy(showMeasuredVsEstimateBadges = show)) }
+    }
+
+    fun setSyncConflictStrategy(strategy: ConflictStrategy) {
+        viewModelScope.launch { store.setMeta(LifeosTenDelegate.SYNC_CONFLICT_STRATEGY_META, strategy.name) }
+    }
+    suspend fun exportEncryptedBackup(passphrase: String): Result<String> = ten.exportEncryptedBackup(passphrase)
+    fun isEncryptedBackupPayload(raw: String): Boolean = BackupCrypto.isEncryptedBackup(raw)
+    fun decryptAndValidateBackup(rawPayload: String, passphrase: String?): Pair<String?, BackupValidationReport> =
+        ten.decryptAndValidateBackup(rawPayload, passphrase)
+    suspend fun importMaybeEncryptedBackup(rawPayload: String, passphrase: String?, strategy: ConflictStrategy = ConflictStrategy.NEWEST_WINS): Result<Int> =
+        ten.importMaybeEncryptedBackup(rawPayload, passphrase, strategy)
+    fun refreshOfflineQueueCount() { _offlineQueueCount.value = apiClient.pendingQueueSize() }
+
+    suspend fun secureWipeAllData() {
+        ten.secureWipeAllData()
+        _hasGeminiKey.value = false
+        _geminiKeyMasked.value = "Not set"
+        _sessionEmail.value = ""
+        _appLockEnabled.value = false
+        _isLocked.value = false
+        _aiConsent.value = false
+        _autoBackupSnapshots.value = emptyList()
+        _offlineQueueCount.value = 0
+        showMessage("All local LIFEOS data, keys, and backups securely wiped.")
+    }
 }

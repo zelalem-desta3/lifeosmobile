@@ -26,6 +26,7 @@ import com.example.lifeos.domain.dateKeyFromMillis
 import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
+import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.theme.LocalLifeosColors
@@ -79,6 +80,86 @@ fun BackupPreviewRestoreDialog(
                 TextButton(onClick = { onConfirmRestore(strategy) }, modifier = Modifier.testTag("backup_confirm_restore_btn")) {
                     Text("Restore", color = c.accent)
                 }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = c.muted) } },
+    )
+}
+
+@Composable
+fun EncryptedBackupPassphraseDialog(
+    title: String,
+    subtitle: String,
+    confirmLabel: String,
+    inputTestTag: String,
+    confirmTestTag: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val c = LocalLifeosColors.current
+    var passphrase by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.surface,
+        title = { Text(title, color = c.text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MutedText(subtitle)
+                LifeosTextField(
+                    value = passphrase,
+                    onValueChange = { passphrase = it },
+                    label = "Passphrase (min 6 characters)",
+                    isPassword = true,
+                    testTag = inputTestTag,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = passphrase.length >= 6,
+                onClick = { onConfirm(passphrase) },
+                modifier = Modifier.testTag(confirmTestTag),
+            ) {
+                Text(confirmLabel, color = c.accent)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = c.muted) } },
+    )
+}
+
+@Composable
+fun SecureWipeConfirmDialog(
+    onConfirmWipe: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val c = LocalLifeosColors.current
+    var confirmationText by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.surface,
+        title = { Text("Secure Full Data Wipe", color = c.badText) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "This permanently deletes all local Room tables, Vault secrets, API keys, OAuth tokens, and local backup snapshots.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.text,
+                )
+                LifeosTextField(
+                    value = confirmationText,
+                    onValueChange = { confirmationText = it },
+                    label = "Type WIPE to confirm",
+                    testTag = "settings_wipe_confirm_input",
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = confirmationText.trim() == "WIPE",
+                onClick = onConfirmWipe,
+                modifier = Modifier.testTag("settings_wipe_confirm_btn"),
+            ) {
+                Text("WIPE EVERYTHING", color = c.badText)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = c.muted) } },

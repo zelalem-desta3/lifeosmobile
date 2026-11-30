@@ -1,0 +1,221 @@
+package com.example.lifeos.ui.screens
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.lifeos.domain.TwinScenarioDomain
+import com.example.lifeos.domain.TwinSimulationResult
+import com.example.lifeos.ui.components.EmptyState
+import com.example.lifeos.ui.components.Eyebrow
+import com.example.lifeos.ui.components.FilterChipPill
+import com.example.lifeos.ui.components.LifeosCard
+import com.example.lifeos.ui.components.LifeosScrollScreen
+import com.example.lifeos.ui.components.LifeosTextField
+import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.MutedText
+import com.example.lifeos.ui.components.PrimaryBtn
+import com.example.lifeos.ui.components.StatusPill
+import com.example.lifeos.ui.theme.LocalLifeosColors
+import com.example.lifeos.ui.viewmodel.LifeosViewModel
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlin.math.roundToInt
+
+@Composable
+fun DigitalTwinScreen(
+    vm: LifeosViewModel,
+    onBack: () -> Unit,
+) {
+    val c = LocalLifeosColors.current
+    val scope = rememberCoroutineScope()
+    val savedScenarios by vm.digitalTwinScenarios.collectAsStateWithLifecycle()
+    val goals by vm.goals.collectAsStateWithLifecycle()
+    val tasks by vm.tasks.collectAsStateWithLifecycle()
+    val habits by vm.habits.collectAsStateWithLifecycle()
+    val habitLogs by vm.habitLogs.collectAsStateWithLifecycle()
+    val focus by vm.focusSessions.collectAsStateWithLifecycle()
+    val finance by vm.financeEntries.collectAsStateWithLifecycle()
+    val wellbeing by vm.wellbeingEntries.collectAsStateWithLifecycle()
+    val skills by vm.skillsInventory.collectAsStateWithLifecycle()
+
+    val baseline = remember(goals, tasks, habits, habitLogs, focus, finance, wellbeing, skills) {
+        vm.computeTwinBaseline()
+    }
+
+    var domain by remember { mutableStateOf(TwinScenarioDomain.DAILY_TIME_ALLOCATION) }
+    var alt by remember(baseline) { mutableStateOf(baseline.copy(dailyDeepWorkHours = baseline.dailyDeepWorkHours + 1.0, learningHoursPerWeek = baseline.learningHoursPerWeek + 3.0)) }
+    var scenarioName by remember { mutableStateOf("") }
+    var comparingId by remember { mutableStateOf<String?>(null) }
+    val json = remember { Json { ignoreUnknownKeys = true } }
+
+    val simulation = remember(domain, baseline, alt, goals, tasks) {
+        vm.simulateTwinScenario(domain, baseline, alt)
+    }
+
+    Scaffold(
+        containerColor = c.bg,
+        topBar = { LifeosTopBar(title = "Personal Digital Twin", onBack = onBack) },
+    ) { padding ->
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
+            LifeosCard(accentBorder = c.accentDim, backgroundColor = c.accentSoft) {
+                Eyebrow("NON-DESTRUCTIVE SCENARIO SANDBOX")
+                Text(
+                    "Simulate alternative futures using baseline records without altering your real goals, tasks, habits, or finances.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.text,
+                )
+            }
+
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TwinScenarioDomain.entries.forEach { d ->
+                    FilterChipPill(d.label, domain == d, { domain = d }, testTag = "twin_domain_${d.name}")
+                }
+            }
+
+            LifeosCard {
+                Eyebrow("EDIT ASSUMPTIONS (${domain.label})")
+                TwinSlider("Daily Deep Work", alt.dailyDeepWorkHours.toFloat(), 0.5f..8f, "h") {
+                    alt = alt.copy(dailyDeepWorkHours = (it * 10).roundToInt() / 10.0)
+                }
+                TwinSlider("Sleep Hours / Night", alt.sleepHours.toFloat(), 5f..10f, "h") {
+                    alt = alt.copy(sleepHours = (it * 10).roundToInt() / 10.0)
+                }
+                TwinSlider("Weekly Tasks Capacity", alt.weeklyTasksCapacity.toFloat(), 4f..35f, "") {
+                    alt = alt.copy(weeklyTasksCapacity = it.roundToInt())
+                }
+                TwinSlider("Monthly Savings Contribution", alt.monthlyContribution.toFloat(), 0f..5000f, "$") {
+                    alt = alt.copy(monthlyContribution = (it / 50f).roundToInt() * 50.0)
+                }
+                TwinSlider("Learning Hours / Week", alt.learningHoursPerWeek.toFloat(), 1f..25f, "h") {
+                    alt = alt.copy(learningHoursPerWeek = (it * 10).roundToInt() / 10.0)
+                }
+                TwinSlider("Habit Consistency Target", alt.habitAdherencePct.toFloat(), 30f..100f, "%") {
+                    alt = alt.copy(habitAdherencePct = it.roundToInt().toDouble())
+                }
+                if (domain == TwinScenarioDomain.ALTERNATIVE_CAREER_PATH) {
+                    TwinSlider("Career Salary Delta", alt.careerSalaryDeltaPct.toFloat(), -20f..80f, "%") {
+                        alt = alt.copy(careerSalaryDeltaPct = it.roundToInt().toDouble())
+                    }
+                    TwinSlider("Transition Ramp (Months)", alt.careerTransitionMonths.toFloat(), 1f..24f, "mo") {
+                        alt = alt.copy(careerTransitionMonths = it.roundToInt())
+                    }
+                }
+                LifeosTextField(
+                    value = alt.horizonDays.toString(),
+                    onValueChange = { txt ->
+                        txt.filter { it.isDigit() }.toIntOrNull()?.let { d -> alt = alt.copy(horizonDays = d.coerceIn(7, 3650)) }
+                    },
+                    label = "Simulation horizon (days)",
+                    keyboardType = KeyboardType.Number,
+                    testTag = "twin_horizon_input",
+                )
+            }
+
+            LifeosCard(accentBorder = c.accent, testTag = "twin_result_card") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Eyebrow("BASELINE VS ALTERNATIVE")
+                    StatusPill(simulation.uncertaintyRange, "info")
+                }
+                Text(simulation.summary, style = MaterialTheme.typography.titleMedium, color = c.text)
+                simulation.comparisons.forEach { comp ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(comp.metricName, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
+                        Text("${comp.baselineValue} -> ${comp.alternativeValue} (${comp.deltaLabel})", style = MaterialTheme.typography.labelLarge, color = c.accent)
+                    }
+                }
+                Eyebrow("EXPECTED OUTCOMES")
+                simulation.expectedOutcomes.forEach { o -> Text("• $o", style = MaterialTheme.typography.bodySmall, color = c.text) }
+                Eyebrow("RISKS & TRADEOFFS")
+                simulation.risks.forEach { r -> Text("• $r", style = MaterialTheme.typography.bodySmall, color = c.warn) }
+
+                LifeosTextField(
+                    value = scenarioName,
+                    onValueChange = { scenarioName = it },
+                    label = "Scenario name to save",
+                    placeholder = "e.g. +1h Deep Work Plan",
+                    testTag = "twin_save_name_input",
+                )
+                PrimaryBtn(
+                    label = "Save Scenario Snapshot",
+                    icon = Icons.Outlined.BookmarkAdd,
+                    onClick = {
+                        scope.launch {
+                            vm.saveTwinScenario(scenarioName.ifBlank { "${domain.label} Scenario" }, domain, alt, simulation)
+                            scenarioName = ""
+                            vm.showMessage("Digital Twin scenario saved.")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "twin_save_btn",
+                )
+            }
+
+            Eyebrow("SAVED SCENARIOS (${savedScenarios.size})")
+            if (savedScenarios.isEmpty()) {
+                EmptyState("No saved scenarios", "Save simulations above to compare multiple life strategies side-by-side.")
+            } else {
+                savedScenarios.forEach { sc ->
+                    val decoded = runCatching { json.decodeFromString<TwinSimulationResult>(sc.simulationResultJson) }.getOrNull()
+                    LifeosCard(accentBorder = if (comparingId == sc.id) c.accent else c.line, testTag = "twin_saved_${sc.id}") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(sc.name, style = MaterialTheme.typography.titleMedium, color = c.text)
+                                StatusPill(sc.domain.replace('_', ' '), "info")
+                            }
+                            IconButton(onClick = { scope.launch { vm.deleteTwinScenario(sc.id) } }, modifier = Modifier.testTag("twin_del_${sc.id}")) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete scenario", tint = c.muted)
+                            }
+                        }
+                        if (decoded != null) {
+                            Text(decoded.summary, style = MaterialTheme.typography.bodySmall, color = c.text)
+                            decoded.comparisons.forEach { comp ->
+                                MutedText("${comp.metricName}: ${comp.baselineValue} vs ${comp.alternativeValue}")
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun TwinSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, unit: String, onChange: (Float) -> Unit) {
+    val c = LocalLifeosColors.current
+    Column {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = c.sub)
+            Text("${String.format("%.1f", value)}$unit", style = MaterialTheme.typography.labelMedium, color = c.accent)
+        }
+        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range)
+    }
+}

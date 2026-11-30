@@ -54,10 +54,16 @@ import com.example.lifeos.ui.components.AppLockGate
 import com.example.lifeos.ui.components.CelebrationOverlay
 import com.example.lifeos.ui.navigation.Route
 import com.example.lifeos.ui.screens.AccountScreen
+import com.example.lifeos.ui.screens.AchievementsScreen
+import com.example.lifeos.ui.screens.AgentOrchestratorScreen
+import com.example.lifeos.ui.screens.AutomationStudioScreen
 import com.example.lifeos.ui.screens.BookReaderScreen
+import com.example.lifeos.ui.screens.CareerLearningScreen
 import com.example.lifeos.ui.screens.CoachScreen
 import com.example.lifeos.ui.screens.CommandCenterScreen
 import com.example.lifeos.ui.screens.DecisionLabScreen
+import com.example.lifeos.ui.screens.DeviceIntegrationsScreen
+import com.example.lifeos.ui.screens.DigitalTwinScreen
 import com.example.lifeos.ui.screens.FeatureModuleScreen
 import com.example.lifeos.ui.screens.FocusScreen
 import com.example.lifeos.ui.screens.FutureSimulatorScreen
@@ -66,18 +72,22 @@ import com.example.lifeos.ui.screens.GoalFormScreen
 import com.example.lifeos.ui.screens.GoalsScreen
 import com.example.lifeos.ui.screens.HabitsScreen
 import com.example.lifeos.ui.screens.InsightsScreen
+import com.example.lifeos.ui.screens.KnowledgeGraphScreen
 import com.example.lifeos.ui.screens.LibraryListScreen
 import com.example.lifeos.ui.screens.LocalCalendarScreen
 import com.example.lifeos.ui.screens.MoreScreen
 import com.example.lifeos.ui.screens.NotificationCenterScreen
 import com.example.lifeos.ui.screens.PlannerScreen
+import com.example.lifeos.ui.screens.PredictiveScreen
 import com.example.lifeos.ui.screens.QuestionnaireWizardScreen
 import com.example.lifeos.ui.screens.QuestionnairesListScreen
 import com.example.lifeos.ui.screens.SecondBrainSearchScreen
 import com.example.lifeos.ui.screens.ServerEndpointScreen
 import com.example.lifeos.ui.screens.SettingsScreen
+import com.example.lifeos.ui.screens.SystemHealthScreen
 import com.example.lifeos.ui.screens.TodayScreen
 import com.example.lifeos.ui.screens.VaultScreen
+import com.example.lifeos.ui.screens.VoiceAssistantScreen
 import com.example.lifeos.ui.screens.WisdomScreen
 import com.example.lifeos.ui.screens.WorkspaceDetailScreen
 import com.example.lifeos.ui.screens.WorkspacesListScreen
@@ -212,6 +222,37 @@ private fun LifeosAppShell(vm: LifeosViewModel) {
         } else {
             navController.navigate(route) { launchSingleTop = true }
         }
+    }
+
+    fun navigateByVoiceKey(key: String) {
+        val target: Route = when (key) {
+            "today" -> Route.Today
+            "goals" -> Route.Goals
+            "planner" -> Route.Planner
+            "coach" -> Route.Coach
+            "more" -> Route.More
+            "focus" -> Route.FocusTimer
+            "habits" -> Route.Habits
+            "insights" -> Route.Insights
+            "command_center" -> Route.CommandCenter
+            "search" -> Route.SecondBrainSearch
+            "settings" -> Route.Settings
+            "vault" -> Route.Vault
+            "calendar" -> Route.Calendar
+            "decisions" -> Route.Decisions
+            "voice" -> Route.VoiceAssistant
+            "agents" -> Route.AgentOrchestrator
+            "predictions" -> Route.Predictions
+            "knowledge_graph" -> Route.KnowledgeGraph
+            "automation" -> Route.AutomationStudio
+            "digital_twin" -> Route.DigitalTwin
+            "career" -> Route.CareerLearning
+            "devices" -> Route.DeviceIntegrations
+            "achievements" -> Route.Achievements
+            "system_health" -> Route.SystemHealth
+            else -> Route.Today
+        }
+        navigateTo(target)
     }
 
     BoxWithConstraints(
@@ -385,6 +426,38 @@ private fun LifeosAppShell(vm: LifeosViewModel) {
                         }
                         composable<Route.Calendar> {
                             LocalCalendarScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+
+                        // LIFEOS 9.0 Routes
+                        composable<Route.VoiceAssistant> {
+                            VoiceAssistantScreen(vm = vm, onNavigateKey = ::navigateByVoiceKey, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.AgentOrchestrator> {
+                            AgentOrchestratorScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.Predictions> {
+                            PredictiveScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.KnowledgeGraph> {
+                            KnowledgeGraphScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.AutomationStudio> {
+                            AutomationStudioScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.DigitalTwin> {
+                            DigitalTwinScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.CareerLearning> {
+                            CareerLearningScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.DeviceIntegrations> {
+                            DeviceIntegrationsScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.Achievements> {
+                            AchievementsScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.SystemHealth> {
+                            SystemHealthScreen(vm = vm, onBack = { navController.popBackStack() })
                         }
 
                         composable<Route.Account> {

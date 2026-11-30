@@ -247,4 +247,42 @@ object LifeosReliability {
         if (!target.exists() || !target.canonicalPath.startsWith(dir.canonicalPath)) return null
         return runCatching { target.readText(Charsets.UTF_8) }.getOrNull()
     }
+
+    suspend fun exportEncryptedBackup(store: LifeosStore, passphrase: String): Result<String> {
+        val plain = store.exportAllJson()
+        return com.example.lifeos.data.security.BackupCrypto.encryptBackup(plain, passphrase).also { res ->
+            if (res.isSuccess) {
+                logAudit(store.dao, "backup", "info", "Exported AES-256-GCM encrypted backup")
+            }
+        }
+    }
+
+    fun decryptBackupPayload(rawPayload: String, passphrase: String? = null): Result<String> {
+        return if (com.example.lifeos.data.security.BackupCrypto.isEncryptedBackup(rawPayload)) {
+            if (passphrase.isNullOrEmpty()) {
+                Result.failure(IllegalArgumentException("This backup is encrypted. Enter the passphrase to decrypt."))
+            } else {
+                com.example.lifeos.data.security.BackupCrypto.decryptBackup(rawPayload, passphrase)
+            }
+        } else {
+            Result.success(rawPayload)
+        }
+    }
+
+    suspend fun importMaybeEncryptedBackup(
+        dao: LifeosDao,
+        rawPayload: String,
+        passphrase: String? = null,
+        strategy: ConflictStrategy = ConflictStrategy.NEWEST_WINS,
+    ): Result<Int> {
+        val plain = decryptBackupPayload(rawPayload, passphrase).getOrElse { return Result.failure(it) }
+        return importValidatedBackup(dao, plain, strategy)
+    }
+
+    fun wipeLocalBackupArtifacts(context: Context) {
+        val dir = File(context.applicationContext.filesDir, "auto_backups")
+        if (dir.exists()) dir.deleteRecursively()
+        val offlineQueue = File(context.applicationContext.filesDir, "lifeos-offline-queue.json")
+        if (offlineQueue.exists()) offlineQueue.delete()
+    }
 }

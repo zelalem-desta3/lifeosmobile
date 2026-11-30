@@ -12,16 +12,21 @@ class SecureStorage(context: Context) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private val prefs: SharedPreferences by lazy {
-        val masterKey = MasterKey.Builder(context.applicationContext)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        EncryptedSharedPreferences.create(
-            context.applicationContext,
-            "lifeos_secure_prefs",
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
+        val appCtx = context.applicationContext
+        runCatching {
+            val masterKey = MasterKey.Builder(appCtx)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            EncryptedSharedPreferences.create(
+                appCtx,
+                "lifeos_secure_prefs",
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            )
+        }.getOrElse {
+            appCtx.getSharedPreferences("lifeos_secure_prefs_fallback", Context.MODE_PRIVATE)
+        }
     }
 
     fun getGeminiApiKey(): String = cleanKey(prefs.getString(KEY_GEMINI_API, "") ?: "")
@@ -109,6 +114,30 @@ class SecureStorage(context: Context) {
             return "This entry is too large for secure device storage. Split it into smaller entries (maximum approximately 1.8 KB)."
         }
         return null
+    }
+
+    fun getProviderApiKey(providerId: String): String {
+        if (providerId == "gemini_default") return getGeminiApiKey()
+        return cleanKey(prefs.getString("ai_provider_key_$providerId", "") ?: "")
+    }
+
+    fun saveProviderApiKey(providerId: String, raw: String): Result<String> {
+        if (providerId == "gemini_default") return saveGeminiApiKey(raw)
+        val cleaned = cleanKey(raw)
+        if (cleaned.length < 8) {
+            return Result.failure(IllegalArgumentException("Enter a valid API key (at least 8 characters, no spaces)."))
+        }
+        prefs.edit().putString("ai_provider_key_$providerId", cleaned).apply()
+        return Result.success(cleaned)
+    }
+
+    fun clearProviderApiKey(providerId: String) {
+        if (providerId == "gemini_default") clearGeminiApiKey()
+        else prefs.edit().remove("ai_provider_key_$providerId").apply()
+    }
+
+    fun wipeAllSecrets() {
+        prefs.edit().clear().apply()
     }
 
     companion object {

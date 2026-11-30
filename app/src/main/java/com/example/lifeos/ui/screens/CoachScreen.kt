@@ -14,12 +14,15 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lifeos.data.remote.GeminiClient
 import com.example.lifeos.domain.AiProposal
+import com.example.lifeos.domain.AiProviderConfig
+import com.example.lifeos.domain.AiProviderType
 import com.example.lifeos.domain.CoachFormat
 import com.example.lifeos.domain.CoachSectionKind
 import com.example.lifeos.domain.todayDateKey
@@ -69,10 +74,20 @@ fun CoachScreen(
     val consentAccepted by vm.aiConsent.collectAsStateWithLifecycle()
     val sending by vm.coachSending.collectAsStateWithLifecycle()
 
+    val aiPrefs by vm.aiPlatformPrefs.collectAsStateWithLifecycle()
+    val aiMemories by vm.aiMemories.collectAsStateWithLifecycle()
+    val aiUsageLogs by vm.aiUsageLogs.collectAsStateWithLifecycle()
+    val toolExecutions by vm.universalToolExecutions.collectAsStateWithLifecycle()
+    val lastAiMeta by vm.lastAiResponseMeta.collectAsStateWithLifecycle()
+
     var prompt by remember { mutableStateOf("") }
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var previewProposal by remember { mutableStateOf<AiProposal?>(null) }
     var editingProposal by remember { mutableStateOf<AiProposal?>(null) }
+    var showProviderDialog by remember { mutableStateOf(false) }
+    var showMemoryConsole by remember { mutableStateOf(false) }
+    var newMemoryText by remember { mutableStateOf("") }
+    var newMemorySensitive by remember { mutableStateOf(false) }
     val executedLegacy = remember { mutableStateMapOf<String, Boolean>() }
 
     val quickPrompts = listOf(
@@ -97,7 +112,9 @@ fun CoachScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TitleText("AI Coach")
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                QuietBtn("Council", onClick = { onNavigate(Route.AgentOrchestrator) }, testTag = "coach_council_btn")
+                QuietBtn("Memory (${aiMemories.size})", icon = Icons.Outlined.Memory, onClick = { showMemoryConsole = !showMemoryConsole }, testTag = "coach_memory_btn")
                 SecondaryBtn(
                     label = "Run Diagnostic",
                     icon = Icons.Outlined.AutoAwesome,
@@ -120,11 +137,101 @@ fun CoachScreen(
             }
         }
 
+        // LIFEOS 10.0 Unified Multi-Provider AI Platform Hub
+        val activeProv = aiPrefs.providers.firstOrNull { it.id == aiPrefs.activeProviderId } ?: aiPrefs.providers.firstOrNull()
+        LifeosCard(accentBorder = c.accentDim, testTag = "coach_provider_card") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Eyebrow("AI PLATFORM HUB")
+                QuietBtn("Configure", icon = Icons.Outlined.Settings, onClick = { showProviderDialog = true }, testTag = "coach_provider_config_btn")
+            }
+            MutedText("Active: ${activeProv?.displayName ?: "Local"} (${activeProv?.model ?: ""}) · Fallback chain: ${if (aiPrefs.enableFallbackChain) "ON" else "OFF"}")
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                aiPrefs.providers.forEach { p ->
+                    FilterChipPill(
+                        label = p.displayName,
+                        selected = aiPrefs.activeProviderId == p.id,
+                        onClick = { scope.launch { vm.setActiveAiProvider(p.id) } },
+                        testTag = "coach_provider_${p.id}",
+                    )
+                }
+            }
+            lastAiMeta?.let { meta ->
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatusPill("${meta.usedProviderType.label}: ${meta.usedModel}", "accent")
+                    if (meta.fallbackTriggered) StatusPill("Fallback Used", "warn")
+                    StatusPill("${meta.promptTokens + meta.completionTokens} tok · $${String.format("%.4f", meta.estimatedCostUsd)}", "info")
+                    if (meta.recalledMemoryCount > 0) StatusPill("${meta.recalledMemoryCount} mem", "info")
+                }
+                if (meta.toolTraces.isNotEmpty()) {
+                    meta.toolTraces.forEach { tr ->
+                        MutedText("Tool [${tr.toolId}] -> ${tr.status}: ${tr.outputSummary}")
+                    }
+                }
+            }
+        }
+
+        if (showMemoryConsole) {
+            LifeosCard(accentBorder = c.accent, testTag = "coach_memory_console") {
+                Eyebrow("PERSONAL AI MEMORY & USAGE CONSOLE")
+                LifeosTextField(newMemoryText, { newMemoryText = it }, "Remember a personal preference or constraint", testTag = "coach_memory_input")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Mark sensitive (local-only privacy)", style = MaterialTheme.typography.bodySmall, color = c.sub)
+                    Switch(checked = newMemorySensitive, onCheckedChange = { newMemorySensitive = it }, modifier = Modifier.testTag("coach_memory_sensitive_switch"))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryBtn(
+                        label = "Save Memory",
+                        enabled = newMemoryText.isNotBlank(),
+                        onClick = {
+                            val txt = newMemoryText.trim()
+                            newMemoryText = ""
+                            scope.launch { vm.addAiMemory(txt, category = "preference", importance = 4, privacySensitive = newMemorySensitive) }
+                        },
+                        testTag = "coach_memory_save_btn",
+                    )
+                    if (aiUsageLogs.isNotEmpty()) {
+                        QuietBtn("Clear Usage (${aiUsageLogs.size})", onClick = { scope.launch { vm.clearAiUsageLogs() } })
+                    }
+                }
+                if (aiMemories.isEmpty()) {
+                    MutedText("No saved AI memories yet.")
+                } else {
+                    aiMemories.take(6).forEach { m ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(m.content, style = MaterialTheme.typography.bodySmall, color = c.text)
+                                MutedText("${m.category}${if (m.privacySensitive) " · Local-only" else ""}")
+                            }
+                            IconButton(onClick = { scope.launch { vm.deleteAiMemory(m.id) } }, modifier = Modifier.testTag("coach_del_mem_${m.id}")) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete memory", tint = c.muted)
+                            }
+                        }
+                    }
+                }
+                if (aiUsageLogs.isNotEmpty()) {
+                    val totalTokens = aiUsageLogs.sumOf { it.promptTokens + it.completionTokens }
+                    val totalCost = aiUsageLogs.sumOf { it.estimatedCostUsd }
+                    MutedText("Usage Ledger: ${aiUsageLogs.size} call(s) · $totalTokens tokens · $${String.format("%.4f", totalCost)}")
+                }
+                if (toolExecutions.isNotEmpty()) {
+                    Eyebrow("RECENT TOOL EXECUTIONS (${toolExecutions.size})")
+                    toolExecutions.take(4).forEach { ex ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("${ex.toolId} (${ex.callerType}) -> ${ex.status}", style = MaterialTheme.typography.bodySmall, color = c.text, modifier = Modifier.weight(1f))
+                            if (ex.status == "RUNNING") {
+                                QuietBtn("Cancel", color = c.badText, onClick = { scope.launch { vm.cancelUniversalTool(ex.id) } }, testTag = "coach_tool_cancel_${ex.id}")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (!consentAccepted) {
             LifeosCard(accentBorder = c.warnLine) {
                 Eyebrow("AI Data Notice", color = c.warn)
                 Text(
-                    text = "When you send a message, LIFEOS sends only authorized module summaries (configurable in Settings) directly from your device to Google's Gemini API using your personal key.",
+                    text = "When you send a message, LIFEOS sends only authorized module summaries (configurable in Settings) to your configured AI provider (or runs offline).",
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.text,
                 )
@@ -132,11 +239,11 @@ fun CoachScreen(
             }
         }
 
-        if (!hasKey) {
+        if (!hasKey && activeProv?.type == AiProviderType.GEMINI) {
             LifeosCard(accentBorder = c.accentDim, backgroundColor = c.accentSoft) {
-                Eyebrow("Gemini API Key (Optional for Offline Diagnostic)")
+                Eyebrow("Gemini Key Optional (Fallback Ready)")
                 Text(
-                    text = "Use Run Diagnostic offline anytime, or add your Gemini API key in Settings for conversational planning.",
+                    text = "Add your Gemini API key in Settings, configure an OpenAI-compatible/local LLM above, or ask Coach directly to use the built-in Offline Intelligence fallback.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.text,
                 )
@@ -152,7 +259,7 @@ fun CoachScreen(
                 FilterChipPill(
                     label = qp,
                     selected = false,
-                    onClick = { if (consentAccepted && hasKey && !sending) sendPrompt(qp) else prompt = qp },
+                    onClick = { if (consentAccepted && !sending) sendPrompt(qp) else prompt = qp },
                     testTag = "coach_quick_$idx",
                 )
             }
@@ -394,6 +501,77 @@ fun CoachScreen(
                 }) { Text("Save", color = c.accent) }
             },
             dismissButton = { TextButton(onClick = { editingProposal = null }) { Text("Cancel", color = c.muted) } },
+        )
+    }
+
+    if (showProviderDialog) {
+        val customProv = aiPrefs.providers.firstOrNull { it.id == "openai_custom" } ?: AiProviderConfig(
+            id = "openai_custom",
+            type = AiProviderType.OPENAI_COMPATIBLE,
+            displayName = "OpenAI-Compatible / Local LLM",
+            baseUrl = "https://api.openai.com/v1",
+            model = "gpt-4o-mini",
+        )
+        var baseUrlInput by remember(showProviderDialog) { mutableStateOf(customProv.baseUrl) }
+        var modelInput by remember(showProviderDialog) { mutableStateOf(customProv.model) }
+        var apiKeyInput by remember(showProviderDialog) { mutableStateOf("") }
+        var fallbackEnabled by remember(showProviderDialog) { mutableStateOf(aiPrefs.enableFallbackChain) }
+        var toolCallingEnabled by remember(showProviderDialog) { mutableStateOf(aiPrefs.enableStructuredToolCalling) }
+        var testStatus by remember(showProviderDialog) { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { showProviderDialog = false },
+            containerColor = c.surface,
+            title = { Text("Configure AI Platform & OpenAI Endpoint", color = c.text) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LifeosTextField(baseUrlInput, { baseUrlInput = it }, "OpenAI-Compatible Base URL", testTag = "coach_provider_baseurl_input")
+                    LifeosTextField(modelInput, { modelInput = it }, "Model Name", testTag = "coach_provider_model_input")
+                    LifeosTextField(apiKeyInput, { apiKeyInput = it }, "Provider API Key (optional for local Ollama)", isPassword = true, testTag = "coach_provider_apikey_input")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Automatic fallback chain", style = MaterialTheme.typography.bodySmall, color = c.text)
+                        Switch(checked = fallbackEnabled, onCheckedChange = { fallbackEnabled = it }, modifier = Modifier.testTag("coach_provider_fallback_switch"))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Structured Universal Tool Calling", style = MaterialTheme.typography.bodySmall, color = c.text)
+                        Switch(checked = toolCallingEnabled, onCheckedChange = { toolCallingEnabled = it }, modifier = Modifier.testTag("coach_provider_tools_switch"))
+                    }
+                    if (testStatus != null) MutedText(testStatus!!)
+                    SecondaryBtn(
+                        label = "Test Connection",
+                        onClick = {
+                            scope.launch {
+                                if (apiKeyInput.isNotBlank()) vm.saveCustomProviderApiKey(customProv.id, apiKeyInput)
+                                val res = vm.testAiProvider(customProv.copy(baseUrl = baseUrlInput.trim(), model = modelInput.trim(), enabled = true))
+                                testStatus = "${if (res.reachable) "OK" else "FAIL"} (${res.latencyMs}ms): ${res.message}"
+                            }
+                        },
+                        testTag = "coach_provider_test_btn",
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            if (apiKeyInput.isNotBlank()) vm.saveCustomProviderApiKey(customProv.id, apiKeyInput)
+                            val updatedList = aiPrefs.providers.map { p ->
+                                if (p.id == customProv.id) p.copy(baseUrl = baseUrlInput.trim(), model = modelInput.trim(), enabled = true) else p
+                            }
+                            vm.saveAiPlatformPrefs(
+                                aiPrefs.copy(
+                                    enableFallbackChain = fallbackEnabled,
+                                    enableStructuredToolCalling = toolCallingEnabled,
+                                    providers = updatedList,
+                                ),
+                            )
+                        }
+                        showProviderDialog = false
+                    },
+                    modifier = Modifier.testTag("coach_provider_save_btn"),
+                ) { Text("Save", color = c.accent) }
+            },
+            dismissButton = { TextButton(onClick = { showProviderDialog = false }) { Text("Cancel", color = c.muted) } },
         )
     }
 }

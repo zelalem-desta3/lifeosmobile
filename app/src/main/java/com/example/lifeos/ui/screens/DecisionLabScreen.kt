@@ -163,13 +163,16 @@ fun DecisionLabScreen(
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         LifeosTextField(newCriterionName, { newCriterionName = it }, "Add criterion", modifier = Modifier.weight(1f), testTag = "dec_new_crit_input")
-                        SecondaryBtn("Add (wt $newCriterionWeight)", enabled = newCriterionName.isNotBlank(), onClick = {
-                            criteria.add(DecisionCriterion(UUID.randomUUID().toString(), newCriterionName.trim(), newCriterionWeight))
-                            newCriterionName = ""
-                        })
+                        QuietBtn("-", { if (newCriterionWeight > 1) newCriterionWeight-- }, testTag = "dec_new_crit_minus")
+                        StatusPill("wt $newCriterionWeight", "info")
+                        QuietBtn("+", { if (newCriterionWeight < 10) newCriterionWeight++ }, testTag = "dec_new_crit_plus")
                     }
+                    SecondaryBtn("Add Criterion (wt $newCriterionWeight/10)", enabled = newCriterionName.isNotBlank(), onClick = {
+                        criteria.add(DecisionCriterion(UUID.randomUUID().toString(), newCriterionName.trim(), newCriterionWeight))
+                        newCriterionName = ""
+                    }, modifier = Modifier.fillMaxWidth(), testTag = "dec_add_crit_btn")
 
                     SectionHeading("2. Options & Scores (${options.size})")
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

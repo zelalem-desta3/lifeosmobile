@@ -265,10 +265,57 @@ class LifeosApiClient(
     }
 
     fun pendingQueueSize(): Int {
-        val file = File(context.filesDir, "lifeos-offline-queue.json")
-        if (!file.exists()) return 0
+        return readOfflineQueue().size
+    }
+
+    fun readOfflineQueue(): List<QueuedServerOp> {
+        val file = File(context.filesDir, OFFLINE_QUEUE_FILE)
+        if (!file.exists()) return emptyList()
         return runCatching {
-            json.decodeFromString<List<QueuedServerOp>>(file.readText()).size
-        }.getOrDefault(0)
+            json.decodeFromString<List<QueuedServerOp>>(file.readText())
+        }.getOrDefault(emptyList())
+    }
+
+    fun enqueueOfflineOperation(method: String, path: String, bodyJson: String? = null): QueuedServerOp {
+        val op = QueuedServerOp(
+            id = java.util.UUID.randomUUID().toString(),
+            method = method.uppercase(),
+            path = path,
+            bodyJson = bodyJson,
+            createdAt = System.currentTimeMillis(),
+        )
+        val updated = readOfflineQueue() + op
+        writeOfflineQueue(updated)
+        return op
+    }
+
+    suspend fun flushOfflineQueue(): Int {
+        val queue = readOfflineQueue()
+        if (queue.isEmpty()) return 0
+        val remaining = mutableListOf<QueuedServerOp>()
+        var flushed = 0
+        for (op in queue) {
+            val res = requestJson(op.method, op.path, op.bodyJson)
+            if (res.isSuccess) {
+                flushed++
+            } else {
+                remaining += op
+            }
+        }
+        writeOfflineQueue(remaining)
+        return flushed
+    }
+
+    private fun writeOfflineQueue(ops: List<QueuedServerOp>) {
+        val file = File(context.filesDir, OFFLINE_QUEUE_FILE)
+        if (ops.isEmpty()) {
+            if (file.exists()) file.delete()
+        } else {
+            file.writeText(json.encodeToString(ops))
+        }
+    }
+
+    companion object {
+        private const val OFFLINE_QUEUE_FILE = "lifeos-offline-queue.json"
     }
 }
