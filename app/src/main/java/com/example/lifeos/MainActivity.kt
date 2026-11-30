@@ -1,0 +1,453 @@
+package com.example.lifeos
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import com.example.lifeos.notifications.ReminderReceiver
+import com.example.lifeos.notifications.ReminderScheduler
+import com.example.lifeos.timer.FocusTimerManager
+import com.example.lifeos.ui.components.AppLockGate
+import com.example.lifeos.ui.components.CelebrationOverlay
+import com.example.lifeos.ui.navigation.Route
+import com.example.lifeos.ui.screens.AccountScreen
+import com.example.lifeos.ui.screens.BookReaderScreen
+import com.example.lifeos.ui.screens.CoachScreen
+import com.example.lifeos.ui.screens.CommandCenterScreen
+import com.example.lifeos.ui.screens.DecisionLabScreen
+import com.example.lifeos.ui.screens.FeatureModuleScreen
+import com.example.lifeos.ui.screens.FocusScreen
+import com.example.lifeos.ui.screens.FutureSimulatorScreen
+import com.example.lifeos.ui.screens.GoalDetailScreen
+import com.example.lifeos.ui.screens.GoalFormScreen
+import com.example.lifeos.ui.screens.GoalsScreen
+import com.example.lifeos.ui.screens.HabitsScreen
+import com.example.lifeos.ui.screens.InsightsScreen
+import com.example.lifeos.ui.screens.LibraryListScreen
+import com.example.lifeos.ui.screens.LocalCalendarScreen
+import com.example.lifeos.ui.screens.MoreScreen
+import com.example.lifeos.ui.screens.NotificationCenterScreen
+import com.example.lifeos.ui.screens.PlannerScreen
+import com.example.lifeos.ui.screens.QuestionnaireWizardScreen
+import com.example.lifeos.ui.screens.QuestionnairesListScreen
+import com.example.lifeos.ui.screens.SecondBrainSearchScreen
+import com.example.lifeos.ui.screens.ServerEndpointScreen
+import com.example.lifeos.ui.screens.SettingsScreen
+import com.example.lifeos.ui.screens.TodayScreen
+import com.example.lifeos.ui.screens.VaultScreen
+import com.example.lifeos.ui.screens.WisdomScreen
+import com.example.lifeos.ui.screens.WorkspaceDetailScreen
+import com.example.lifeos.ui.screens.WorkspacesListScreen
+import com.example.lifeos.ui.theme.LifeosTheme
+import com.example.lifeos.ui.theme.LocalLifeosColors
+import com.example.lifeos.ui.viewmodel.LifeosViewModel
+import kotlinx.coroutines.launch
+
+private data class TopTabItem(
+    val route: Route,
+    val label: String,
+    val icon: ImageVector,
+    val tag: String,
+)
+
+class MainActivity : FragmentActivity() {
+    private val vm: LifeosViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        ReminderScheduler.ensureChannel(this)
+        FocusTimerManager.syncFromDisk(this)
+        handleIncomingIntent(intent)
+
+        setContent {
+            val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+            val isLocked by vm.isLocked.collectAsStateWithLifecycle()
+
+            LifeosTheme(mode = themeMode) {
+                AppLockGate(
+                    locked = isLocked,
+                    activity = this,
+                    onUnlocked = { vm.unlockApp() },
+                ) {
+                    LifeosAppShell(vm = vm)
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        vm.onAppBackground()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        vm.onAppForeground()
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        when (intent?.getStringExtra(ReminderReceiver.EXTRA_NAV_TARGET)) {
+            "night_celebration" -> vm.triggerCelebration(
+                title = "Evening Celebration & Debrief",
+                subtitle = "Log today's wins, gratitude, and tomorrow's top priority on the Today tab.",
+            )
+            "morning_brief" -> vm.showMessage("Good morning! Review your Today focus plan and habits.")
+        }
+
+        val data = intent?.data ?: return
+        if (data.scheme == "lifeos" && data.host == "oauth") {
+            val code = data.getQueryParameter("code")
+            val err = data.getQueryParameter("error")
+            if (!err.isNullOrBlank()) {
+                vm.showMessage("OAuth sign-in declined: $err")
+                return
+            }
+            if (!code.isNullOrBlank()) {
+                lifecycleScope.launch {
+                    vm.exchangeOauthCode(code)
+                        .onSuccess { vm.showMessage("Signed in via OAuth (${it.email}).") }
+                        .onFailure { vm.showMessage(it.message ?: "OAuth sign-in failed.") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LifeosAppShell(vm: LifeosViewModel) {
+    val c = LocalLifeosColors.current
+    val navController = rememberNavController()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val bannerMessage by vm.bannerMessage.collectAsStateWithLifecycle()
+    val celebrationEvent by vm.celebrationEvent.collectAsStateWithLifecycle()
+
+    LaunchedEffect(bannerMessage) {
+        val msg = bannerMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            vm.clearMessage()
+        }
+    }
+
+    CelebrationOverlay(
+        event = celebrationEvent,
+        onDismiss = { vm.dismissCelebration() },
+    )
+
+    val topTabs = remember {
+        listOf(
+            TopTabItem(Route.Today, "Today", Icons.Outlined.WbSunny, "tab_today"),
+            TopTabItem(Route.Goals, "Goals", Icons.Outlined.Flag, "tab_goals"),
+            TopTabItem(Route.Planner, "Planner", Icons.Outlined.CheckBox, "tab_planner"),
+            TopTabItem(Route.Coach, "Coach", Icons.Outlined.ChatBubbleOutline, "tab_coach"),
+            TopTabItem(Route.More, "More", Icons.Outlined.GridView, "tab_more"),
+        )
+    }
+
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = backStackEntry?.destination
+
+    val isTopTab = currentDestination == null || topTabs.any { tab ->
+        currentDestination.hasRoute(tab.route::class)
+    }
+
+    fun navigateTo(route: Route) {
+        val matchingTab = topTabs.firstOrNull { it.route == route }
+        if (matchingTab != null) {
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        } else {
+            navController.navigate(route) { launchSingleTop = true }
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(c.bg),
+    ) {
+        val useRail = maxWidth >= 600.dp
+
+        Scaffold(
+            containerColor = c.bg,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                if (isTopTab && !useRail) {
+                    NavigationBar(containerColor = c.surface) {
+                        topTabs.forEach { tab ->
+                            val selected = currentDestination?.hasRoute(tab.route::class) == true ||
+                                (currentDestination == null && tab.route == Route.Today)
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { navigateTo(tab.route) },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = c.accent,
+                                    selectedTextColor = c.accent,
+                                    indicatorColor = c.accentSoft,
+                                    unselectedIconColor = c.muted,
+                                    unselectedTextColor = c.muted,
+                                ),
+                                modifier = Modifier.testTag(tab.tag),
+                            )
+                        }
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (isTopTab && useRail) {
+                    NavigationRail(containerColor = c.surface) {
+                        topTabs.forEach { tab ->
+                            val selected = currentDestination?.hasRoute(tab.route::class) == true ||
+                                (currentDestination == null && tab.route == Route.Today)
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateTo(tab.route) },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = c.accent,
+                                    selectedTextColor = c.accent,
+                                    indicatorColor = c.accentSoft,
+                                    unselectedIconColor = c.muted,
+                                    unselectedTextColor = c.muted,
+                                ),
+                                modifier = Modifier.testTag(tab.tag),
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = Route.Today,
+                    ) {
+                        composable<Route.Today> { TodayScreen(vm = vm, onNavigate = ::navigateTo) }
+                        composable<Route.Goals> { GoalsScreen(vm = vm, onNavigate = ::navigateTo) }
+                        composable<Route.Planner> { PlannerScreen(vm = vm) }
+                        composable<Route.Coach> { CoachScreen(vm = vm, onNavigate = ::navigateTo) }
+                        composable<Route.More> { MoreScreen(onNavigate = ::navigateTo) }
+
+                        composable<Route.NewGoal> {
+                            GoalFormScreen(
+                                vm = vm,
+                                goalId = null,
+                                onBack = { navController.popBackStack() },
+                                onSaved = { newId ->
+                                    navController.popBackStack()
+                                    navController.navigate(Route.GoalDetail(newId))
+                                },
+                            )
+                        }
+                        composable<Route.GoalDetail> { entry ->
+                            val args = entry.toRoute<Route.GoalDetail>()
+                            GoalDetailScreen(
+                                vm = vm,
+                                goalId = args.id,
+                                onNavigate = ::navigateTo,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable<Route.EditGoal> { entry ->
+                            val args = entry.toRoute<Route.EditGoal>()
+                            GoalFormScreen(
+                                vm = vm,
+                                goalId = args.id,
+                                onBack = { navController.popBackStack() },
+                                onSaved = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable<Route.CommandCenter> {
+                            CommandCenterScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.FeatureModule> { entry ->
+                            val args = entry.toRoute<Route.FeatureModule>()
+                            FeatureModuleScreen(vm = vm, featureId = args.featureId, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.FocusTimer> {
+                            FocusScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.FutureSimulator> {
+                            FutureSimulatorScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.Vault> {
+                            VaultScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.Habits> {
+                            HabitsScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.Insights> {
+                            InsightsScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.Settings> {
+                            SettingsScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.NotificationCenter> {
+                            NotificationCenterScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.SecondBrainSearch> {
+                            SecondBrainSearchScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+
+                        composable<Route.QuestionnairesList> {
+                            QuestionnairesListScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.QuestionnaireWizard> { entry ->
+                            val args = entry.toRoute<Route.QuestionnaireWizard>()
+                            QuestionnaireWizardScreen(
+                                vm = vm,
+                                familyId = args.familyId,
+                                goalId = args.goalId,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable<Route.LibraryList> {
+                            LibraryListScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.BookReader> { entry ->
+                            val args = entry.toRoute<Route.BookReader>()
+                            BookReaderScreen(vm = vm, bookId = args.id, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.Wisdom> {
+                            WisdomScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.WorkspacesList> {
+                            WorkspacesListScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.WorkspaceDetail> { entry ->
+                            val args = entry.toRoute<Route.WorkspaceDetail>()
+                            WorkspaceDetailScreen(vm = vm, slug = args.slug, onBack = { navController.popBackStack() })
+                        }
+
+                        composable<Route.Decisions> {
+                            DecisionLabScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.Calendar> {
+                            LocalCalendarScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+
+                        composable<Route.Account> {
+                            AccountScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.CloudGoals> {
+                            ServerEndpointScreen(
+                                vm = vm,
+                                title = "Cloud Goals",
+                                eyebrow = "SERVER PORTFOLIO",
+                                endpointPath = "/goals",
+                                emptyHint = "View and create goals synced to your companion server.",
+                                onNavigate = ::navigateTo,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable<Route.CloudCoach> {
+                            ServerEndpointScreen(
+                                vm = vm,
+                                title = "Cloud AI Coach",
+                                eyebrow = "SERVER COACH HISTORY",
+                                endpointPath = "/coach/history",
+                                emptyHint = "Access server-hosted coaching threads stored on your LIFEOS backend.",
+                                onNavigate = ::navigateTo,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable<Route.ServerPlanner> {
+                            ServerEndpointScreen(
+                                vm = vm,
+                                title = "Cloud Planner",
+                                eyebrow = "SERVER TASKS",
+                                endpointPath = "/planner/tasks",
+                                emptyHint = "Inspect and create cloud-scheduled tasks on your LIFEOS backend.",
+                                onNavigate = ::navigateTo,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable<Route.Analytics> {
+                            ServerEndpointScreen(
+                                vm = vm,
+                                title = "Outcome Analytics",
+                                eyebrow = "SERVER ANALYTICS",
+                                endpointPath = "/analytics/summary",
+                                emptyHint = "Pull portfolio outcome analytics computed by your LIFEOS backend.",
+                                onNavigate = ::navigateTo,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable<Route.ServerQuestionnaires> {
+                            ServerEndpointScreen(
+                                vm = vm,
+                                title = "Server Questionnaires",
+                                eyebrow = "SERVER SUBMISSIONS",
+                                endpointPath = "/questionnaires/submissions",
+                                emptyHint = "View questionnaire submissions synchronized with your LIFEOS backend.",
+                                onNavigate = ::navigateTo,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

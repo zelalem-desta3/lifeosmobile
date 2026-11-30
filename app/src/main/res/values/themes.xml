@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.LifeOS" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#06100C</item>
+    </style>
+</resources>

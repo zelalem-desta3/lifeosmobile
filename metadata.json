@@ -1,0 +1,8 @@
+{
+  "name": "LifeOS",
+  "description": "Personal operating system for goals, tasks, habits, insights, guided questionnaires, study library, wisdom, and secure vault.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

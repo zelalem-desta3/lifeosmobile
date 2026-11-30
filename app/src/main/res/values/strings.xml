@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">LifeOS</string>
+    <string name="reminder_channel_name">LifeOS Reminders</string>
+    <string name="reminder_channel_desc">Goal check-in and focus reminders scheduled in LifeOS.</string>
+</resources>
