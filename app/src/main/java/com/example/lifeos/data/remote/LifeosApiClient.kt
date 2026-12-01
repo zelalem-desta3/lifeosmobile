@@ -57,6 +57,11 @@ class LifeosApiClient(
     fun currentBaseUrl(): String =
         secureStorage.getServerBaseUrl().ifBlank { defaultBaseUrl() }.trimEnd('/')
 
+    fun hasActiveSession(): Boolean =
+        secureStorage.getAccessToken().isNotEmpty() || secureStorage.getRefreshToken().isNotEmpty()
+
+    fun sessionEmail(): String = secureStorage.getSessionEmail()
+
     fun isLocalDevelopmentHost(hostname: String): Boolean {
         if (hostname in listOf("localhost", "10.0.2.2", "127.0.0.1")) return true
         val m = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$").matchEntire(hostname) ?: return false
@@ -198,7 +203,8 @@ class LifeosApiClient(
                 val at = (data["accessToken"] as? JsonPrimitive)?.content.orEmpty()
                 val rt = (data["refreshToken"] as? JsonPrimitive)?.content.orEmpty()
                 val userObj = data["user"]?.jsonObject
-                val email = (userObj?.get("email") as? JsonPrimitive)?.content.orEmpty()
+                val email = (userObj?.get("email") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                    ?: fields["email"].orEmpty().trim()
                 val display = (userObj?.get("displayName") as? JsonPrimitive)?.content.orEmpty()
                 if (at.isNotEmpty()) secureStorage.saveSessionTokens(at, rt, email)
                 Result.success(AuthSessionResult(requiresMfa = false, email = email, displayName = display))

@@ -24,11 +24,14 @@ interface LifeosDao {
     @Query("SELECT * FROM records")
     suspend fun listAllRaw(): List<RecordEntity>
 
-    @Query("SELECT COUNT(*) FROM records WHERE dirty = 1")
+    @Query("SELECT COUNT(*) FROM records WHERE dirty = 1 AND collection != 'vault'")
     fun observeDirtyCount(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM records WHERE dirty = 1")
+    @Query("SELECT COUNT(*) FROM records WHERE dirty = 1 AND collection != 'vault'")
     suspend fun dirtyCount(): Int
+
+    @Query("UPDATE records SET dirty = 1 WHERE collection != 'vault'")
+    suspend fun markAllSyncableRecordsDirty()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRecord(record: RecordEntity)

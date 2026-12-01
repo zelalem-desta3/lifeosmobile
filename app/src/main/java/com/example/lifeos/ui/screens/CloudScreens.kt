@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +70,10 @@ fun AccountScreen(
 
     val sessionEmail by vm.sessionEmail.collectAsStateWithLifecycle()
     val serverUrl by vm.serverUrl.collectAsStateWithLifecycle()
+    val syncInProgress by vm.syncInProgress.collectAsStateWithLifecycle()
+    val lastSyncSummary by vm.lastSyncSummary.collectAsStateWithLifecycle()
+    val pendingCount by vm.pendingCount.collectAsStateWithLifecycle()
+    val syncStrategy by vm.syncConflictStrategy.collectAsStateWithLifecycle()
 
     var isRegister by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
@@ -114,7 +119,7 @@ fun AccountScreen(
                     }
                 }
                 if (sessionEmail.isNotBlank()) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Signed in: $sessionEmail", style = MaterialTheme.typography.titleMedium, color = c.accent)
                         StatusPill("Connected", "accent")
                     }
@@ -126,6 +131,46 @@ fun AccountScreen(
                 } else {
                     MutedText("Optional self-hosted LIFEOS backend account. All offline features work without an account.")
                     SecondaryBtn("Configure Server URL", { onNavigate(Route.Settings) }, testTag = "account_settings_btn")
+                }
+            }
+
+            if (sessionEmail.isNotBlank()) {
+                LifeosCard(elevated = true, testTag = "account_sync_card") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Eyebrow("SQLITE CLOUD MERGE & SYNC")
+                        val tone = when {
+                            syncInProgress -> "info"
+                            lastSyncSummary?.errorMessage != null -> "warn"
+                            lastSyncSummary != null -> "accent"
+                            else -> "info"
+                        }
+                        val pillLabel = when {
+                            syncInProgress -> "Syncing…"
+                            lastSyncSummary?.errorMessage != null -> "Attention"
+                            lastSyncSummary != null -> "Merged"
+                            else -> "Ready"
+                        }
+                        StatusPill(pillLabel, tone)
+                    }
+                    MutedText("$pendingCount local SQLite record(s) pending upload · Merge strategy: ${syncStrategy.name.replace('_', ' ')}")
+                    lastSyncSummary?.let { sum ->
+                        Text(sum.message, style = MaterialTheme.typography.bodyMedium, color = if (sum.errorMessage != null) c.warn else c.text)
+                    } ?: MutedText("Existing offline SQLite records automatically merge with your cloud account on sign-in.")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PrimaryBtn(
+                            label = if (syncInProgress) "Syncing…" else "Sync & Merge Now",
+                            icon = Icons.Outlined.CloudSync,
+                            enabled = !syncInProgress,
+                            onClick = { vm.triggerImmediateSync() },
+                            modifier = Modifier.weight(1f),
+                            testTag = "account_sync_now_btn",
+                        )
+                        SecondaryBtn(
+                            label = "Sync Policy",
+                            onClick = { onNavigate(Route.Settings) },
+                            testTag = "account_sync_policy_btn",
+                        )
+                    }
                 }
             }
 
@@ -165,7 +210,7 @@ fun AccountScreen(
                         if (statusMsg != null) Text(statusMsg!!, color = c.badText, style = MaterialTheme.typography.bodyMedium)
 
                         PrimaryBtn(
-                            label = if (busy) "Connecting…" else if (isRegister) "Register" else "Sign in",
+                            label = if (busy) "Signing in & merging…" else if (isRegister) "Register & Merge" else "Sign in & Merge",
                             enabled = !busy && email.isNotBlank() && password.isNotBlank(),
                             onClick = {
                                 busy = true; statusMsg = null
@@ -177,7 +222,7 @@ fun AccountScreen(
                                             requiresMfa = true
                                             statusMsg = "Enter your MFA verification code."
                                         } else {
-                                            statusMsg = "Signed in."
+                                            statusMsg = vm.lastSyncSummary.value?.message ?: "Signed in."
                                         }
                                     }.onFailure { statusMsg = it.message }
                                     busy = false

@@ -6,9 +6,12 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.lifeos.data.db.ConflictStrategy
 import com.example.lifeos.data.db.LifeosDatabase
 import com.example.lifeos.data.db.LifeosReliability
+import com.example.lifeos.data.db.LifeosStore
+import com.example.lifeos.data.db.RecordEntity
 import com.example.lifeos.data.remote.AiPlatformService
 import com.example.lifeos.data.repository.LifeosRepository
 import com.example.lifeos.data.security.BackupCrypto
+import com.example.lifeos.data.security.SecureStorage
 import com.example.lifeos.domain.AgentPermissionConfig
 import com.example.lifeos.domain.AiMemoryPrivacyConfig
 import com.example.lifeos.domain.AiPlatformPrefs
@@ -19,11 +22,15 @@ import com.example.lifeos.domain.Goal
 import com.example.lifeos.domain.IntelligencePrivacyConfig
 import com.example.lifeos.domain.TaskItem
 import com.example.lifeos.domain.UniversalToolRequest
+import com.example.lifeos.domain.VaultIndexItem
 import com.example.lifeos.domain.ai.AiMemoryEngine
 import com.example.lifeos.domain.tools.UniversalToolRegistry
 import com.example.lifeos.sync.SyncEngine
 import com.example.lifeos.timer.FocusTimerManager
+import com.example.lifeos.ui.viewmodel.LifeosViewModel
+import androidx.work.testing.WorkManagerTestInitHelper
 import com.sun.net.httpserver.HttpServer
+import org.json.JSONObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -395,5 +402,133 @@ class Lifeos10PlatformAndSecurityTest {
         val summaryNewest = SyncEngine.runSyncCycle(repo.dao, api, ConflictStrategy.NEWEST_WINS)
         assertTrue(summaryNewest.pulled >= 1)
         assertEquals("Remote Updated Title", repo.store.get<TaskItem>("conflict_task")?.title)
+    }
+
+    @Test
+    fun loginAutomaticallySyncsAndMergesPreexistingLocalSqliteWithOnlineAccount(): Unit = runBlocking {
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        val appDb = LifeosDatabase.getInstance(app)
+        val appDao = appDb.lifeosDao()
+        val appStore = LifeosStore(appDao)
+        val secure = SecureStorage(app)
+        appDao.wipeAllTables()
+        secure.wipeAllSecrets()
+
+        val pushedIds = mutableListOf<String>()
+        val pushedCollections = mutableListOf<String>()
+        var pullSinceParam: String? = null
+
+        val localServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        localServer.createContext("/health") { ex ->
+            val bytes = """{"ok":true}""".toByteArray()
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        localServer.createContext("/api/v1/auth/login") { ex ->
+            val bytes = """{"data":{"accessToken":"acc_login_merge","refreshToken":"ref_login_merge","user":{"email":"merge@lifeos.app","displayName":"Merge Tester"}}}""".toByteArray()
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        localServer.createContext("/api/v1/sync/pull") { ex ->
+            pullSinceParam = ex.requestURI.rawQuery
+            val bytes = """
+                {
+                  "data": {
+                    "records": [
+                      {
+                        "id": "remote_cloud_goal",
+                        "collection": "goals",
+                        "createdAt": 3000,
+                        "updatedAt": 80000,
+                        "rev": "cloud-r1",
+                        "data": {"id":"remote_cloud_goal","title":"Existing Cloud Goal","status":"active","createdAt":3000,"updatedAt":80000}
+                      },
+                      {
+                        "id": "shared_conflict_task",
+                        "collection": "tasks",
+                        "createdAt": 1000,
+                        "updatedAt": 90000,
+                        "rev": "cloud-r2",
+                        "data": {"id":"shared_conflict_task","title":"Cloud Newer Title","priority":"high","status":"not_started","createdAt":1000,"updatedAt":90000}
+                      }
+                    ]
+                  }
+                }
+            """.trimIndent().toByteArray()
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        localServer.createContext("/api/v1/sync/push") { ex ->
+            val body = ex.requestBody.bufferedReader().readText()
+            val obj = JSONObject(body)
+            pushedIds += obj.optString("id")
+            pushedCollections += obj.optString("collection")
+            val bytes = """{"data":{"rev":"rev-merged-${pushedIds.size}"}}""".toByteArray()
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        localServer.start()
+        server = localServer
+        val port = localServer.address.port
+
+        try {
+            // Seed pre-existing offline SQLite data BEFORE logging in:
+            // 1) Legacy clean goal (dirty = 0) saved prior to cloud link
+            appDao.upsertRecord(
+                RecordEntity(
+                    id = "local_goal_clean",
+                    collection = "goals",
+                    dataJson = """{"id":"local_goal_clean","title":"Offline Clean SQLite Goal","status":"active","createdAt":1000,"updatedAt":1500}""",
+                    createdAt = 1000L,
+                    updatedAt = 1500L,
+                    dirty = 0,
+                ),
+            )
+            // 2) Dirty offline task
+            appStore.put("tasks", "local_task_dirty", TaskItem(id = "local_task_dirty", title = "Offline Dirty SQLite Task"), existingCreatedAt = 1200L)
+            // 3) Conflicting local task older than cloud's 90000ms version
+            appDao.upsertRecord(
+                RecordEntity(
+                    id = "shared_conflict_task",
+                    collection = "tasks",
+                    dataJson = """{"id":"shared_conflict_task","title":"Stale Local Title","priority":"low","status":"not_started","createdAt":1000,"updatedAt":2000}""",
+                    createdAt = 1000L,
+                    updatedAt = 2000L,
+                    dirty = 1,
+                ),
+            )
+            // 4) Device-local vault entry (must NEVER be pushed to cloud)
+            appStore.put("vault", "local_vault_secret", VaultIndexItem(id = "local_vault_secret", title = "Hardware Key", type = "note"))
+
+            val vm = LifeosViewModel(app)
+            assertTrue(vm.updateServerUrl("http://127.0.0.1:$port/api/v1").isSuccess)
+
+            val loginRes = vm.loginServer("merge@lifeos.app", "Password123!")
+            assertTrue(loginRes.isSuccess)
+            assertEquals("merge@lifeos.app", vm.sessionEmail.value)
+
+            val summary = vm.lastSyncSummary.value
+            assertTrue("Expected non-null post-login sync summary", summary != null)
+            assertTrue(summary!!.authenticated)
+            assertTrue(summary.reachable)
+            assertTrue(summary.pullSucceeded)
+            assertEquals("since=0", pullSinceParam)
+
+            // Pre-existing clean + dirty local SQLite records uploaded; vault stayed strictly device-local
+            assertTrue(pushedIds.contains("local_goal_clean"))
+            assertTrue(pushedIds.contains("local_task_dirty"))
+            assertFalse(pushedIds.contains("local_vault_secret"))
+            assertFalse(pushedCollections.contains("vault"))
+            assertFalse(pushedIds.contains("shared_conflict_task"))
+
+            // Merged SQLite database retains both offline local records and pulled cloud records
+            assertEquals("Offline Clean SQLite Goal", appStore.get<Goal>("local_goal_clean")?.title)
+            assertEquals("Existing Cloud Goal", appStore.get<Goal>("remote_cloud_goal")?.title)
+            assertEquals("Offline Dirty SQLite Task", appStore.get<TaskItem>("local_task_dirty")?.title)
+            assertEquals("Cloud Newer Title", appStore.get<TaskItem>("shared_conflict_task")?.title)
+        } finally {
+            appDao.wipeAllTables()
+            secure.wipeAllSecrets()
+        }
     }
 }

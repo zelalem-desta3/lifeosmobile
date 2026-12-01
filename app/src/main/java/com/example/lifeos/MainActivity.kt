@@ -217,7 +217,13 @@ class MainActivity : FragmentActivity() {
             if (!code.isNullOrBlank()) {
                 lifecycleScope.launch {
                     vm.exchangeOauthCode(code)
-                        .onSuccess { vm.showMessage("Signed in via OAuth (${it.email}).") }
+                        .onSuccess { auth ->
+                            val syncMsg = vm.lastSyncSummary.value?.message
+                            vm.showMessage(
+                                if (!syncMsg.isNullOrBlank()) "Signed in via OAuth (${auth.email}). $syncMsg"
+                                else "Signed in via OAuth (${auth.email}).",
+                            )
+                        }
                         .onFailure { vm.showMessage(it.message ?: "OAuth sign-in failed.") }
                 }
             }

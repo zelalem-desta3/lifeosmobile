@@ -138,6 +138,8 @@ import com.example.lifeos.domain.usecase.VoiceCommandUseCase
 import com.example.lifeos.notifications.ReminderScheduler
 import com.example.lifeos.sync.AutoBackupWorker
 import com.example.lifeos.sync.AutomationWorker
+import com.example.lifeos.sync.SyncCycleSummary
+import com.example.lifeos.sync.SyncEngine
 import com.example.lifeos.sync.SyncWorker
 import com.example.lifeos.timer.FocusTimerManager
 import com.example.lifeos.ui.components.CelebrationEvent
@@ -183,6 +185,8 @@ import com.example.lifeos.ui.theme.ThemeMode
 import com.example.lifeos.voice.AndroidVoiceEngine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
@@ -411,6 +415,11 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     val lastReasoningTrace: StateFlow<ReasoningTrace?> = _lastReasoningTrace.asStateFlow()
     private val _performanceTelemetry = MutableStateFlow<PerformanceTelemetry?>(null)
     val performanceTelemetry: StateFlow<PerformanceTelemetry?> = _performanceTelemetry.asStateFlow()
+    private val _syncInProgress = MutableStateFlow(false)
+    val syncInProgress: StateFlow<Boolean> = _syncInProgress.asStateFlow()
+    private val _lastSyncSummary = MutableStateFlow<SyncCycleSummary?>(null)
+    val lastSyncSummary: StateFlow<SyncCycleSummary?> = _lastSyncSummary.asStateFlow()
+    private val syncMutex = Mutex()
 
     private var backgroundPausedAt: Long = 0L
 
@@ -424,6 +433,9 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
         }
         ReminderScheduler.syncDailyRitualAlarms(app, _audioPrefs.value)
         viewModelScope.launch { repo.ensureStarterWorkflows() }
+        if (apiClient.hasActiveSession()) {
+            viewModelScope.launch { syncAndMergeNow(forceFullPull = false) }
+        }
     }
 
     override fun onCleared() {
@@ -438,6 +450,9 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
         FocusTimerManager.syncFromDisk(getApplication())
         if (_appLockEnabled.value && backgroundPausedAt > 0L && System.currentTimeMillis() - backgroundPausedAt > 30_000L) {
             _isLocked.value = true
+        }
+        if (backgroundPausedAt > 0L && apiClient.hasActiveSession()) {
+            viewModelScope.launch { syncAndMergeNow(forceFullPull = false) }
         }
         backgroundPausedAt = 0L
     }
@@ -1031,15 +1046,84 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
         return Intent(Intent.ACTION_SEND).apply { type = "text/csv"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
 
-    fun triggerImmediateSync() { SyncWorker.enqueueNow(getApplication()); showMessage("Background sync queued.") }
+    suspend fun syncAndMergeNow(forceFullPull: Boolean = false): SyncCycleSummary = syncMutex.withLock {
+        _syncInProgress.value = true
+        try {
+            val summary = SyncEngine.runSyncCycle(
+                dao = store.dao,
+                api = apiClient,
+                strategyOverride = syncConflictStrategy.value,
+                forceFullPull = forceFullPull,
+            )
+            _lastSyncSummary.value = summary
+            _offlineQueueCount.value = apiClient.pendingQueueSize()
+            if (summary.authenticated && (!summary.reachable || !summary.pullSucceeded || summary.pushFailed > 0)) {
+                runCatching { SyncWorker.enqueueNow(getApplication()) }
+            }
+            summary
+        } finally {
+            _syncInProgress.value = false
+        }
+    }
+
+    private suspend fun syncAndMergeAfterSignIn() {
+        val summary = syncAndMergeNow(forceFullPull = true)
+        showMessage(summary.message)
+    }
+
+    fun triggerImmediateSync() {
+        if (!apiClient.hasActiveSession()) {
+            showMessage("Sign in to your cloud account first in Settings > Account.")
+            return
+        }
+        viewModelScope.launch {
+            val summary = syncAndMergeNow(forceFullPull = false)
+            showMessage(summary.message)
+        }
+    }
+
     fun updateServerUrl(url: String): Result<String> = apiClient.configureBaseUrl(url).also { if (it.isSuccess) _serverUrl.value = it.getOrThrow() }
     suspend fun testServerConnection(candidateUrl: String? = null) = apiClient.testConnection(candidateUrl)
-    suspend fun loginServer(email: String, password: String) = apiClient.login(email, password).also { if (it.isSuccess) _sessionEmail.value = secureStorage.getSessionEmail() }
-    suspend fun registerServer(email: String, password: String, displayName: String) = apiClient.register(email, password, displayName)
-    suspend fun verifyMfa(code: String) = apiClient.verifyMfa(code).also { if (it.isSuccess) _sessionEmail.value = secureStorage.getSessionEmail() }
-    suspend fun exchangeOauthCode(code: String) = apiClient.exchangeOauthCode(code).also { if (it.isSuccess) _sessionEmail.value = secureStorage.getSessionEmail() }
+    suspend fun loginServer(email: String, password: String) =
+        apiClient.login(email, password).also { res ->
+            val auth = res.getOrNull()
+            if (auth != null && !auth.requiresMfa && apiClient.hasActiveSession()) {
+                _sessionEmail.value = secureStorage.getSessionEmail()
+                syncAndMergeAfterSignIn()
+            }
+        }
+
+    suspend fun registerServer(email: String, password: String, displayName: String) =
+        apiClient.register(email, password, displayName).also { res ->
+            val auth = res.getOrNull()
+            if (auth != null && !auth.requiresMfa && apiClient.hasActiveSession()) {
+                _sessionEmail.value = secureStorage.getSessionEmail()
+                syncAndMergeAfterSignIn()
+            }
+        }
+
+    suspend fun verifyMfa(code: String) =
+        apiClient.verifyMfa(code).also { res ->
+            if (res.isSuccess && apiClient.hasActiveSession()) {
+                _sessionEmail.value = secureStorage.getSessionEmail()
+                syncAndMergeAfterSignIn()
+            }
+        }
+
+    suspend fun exchangeOauthCode(code: String) =
+        apiClient.exchangeOauthCode(code).also { res ->
+            if (res.isSuccess && apiClient.hasActiveSession()) {
+                _sessionEmail.value = secureStorage.getSessionEmail()
+                syncAndMergeAfterSignIn()
+            }
+        }
+
     suspend fun fetchOauthProviders(): List<OAuthProviderInfo> = apiClient.fetchOauthProviders()
-    suspend fun logoutServer() { apiClient.logout(); _sessionEmail.value = "" }
+    suspend fun logoutServer() {
+        apiClient.logout()
+        _sessionEmail.value = ""
+        _lastSyncSummary.value = null
+    }
 
     // ===================== LIFEOS 9.0 ACTIONS =====================
 

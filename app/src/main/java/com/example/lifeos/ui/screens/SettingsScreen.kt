@@ -102,6 +102,8 @@ fun SettingsScreen(
     val auditLogs by vm.auditLogs.collectAsStateWithLifecycle()
     val syncStrategy by vm.syncConflictStrategy.collectAsStateWithLifecycle()
     val offlineQueueCount by vm.offlineQueueCount.collectAsStateWithLifecycle()
+    val syncInProgress by vm.syncInProgress.collectAsStateWithLifecycle()
+    val lastSyncSummary by vm.lastSyncSummary.collectAsStateWithLifecycle()
     val featureFlags by vm.featureFlagsX.collectAsStateWithLifecycle()
     val rollbackCheckpoints by vm.rollbackCheckpoints.collectAsStateWithLifecycle()
 
@@ -340,13 +342,20 @@ fun SettingsScreen(
                 )
                 LifeosTextField(serverUrlInput, { serverUrlInput = it; serverTestStatus = null }, "API base URL", placeholder = "http://192.168.1.20:4000/api/v1", testTag = "settings_server_url_input")
                 if (serverTestStatus != null) Text(serverTestStatus!!, style = MaterialTheme.typography.bodyMedium, color = c.sub)
+                lastSyncSummary?.let { sum ->
+                    Text(
+                        sum.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (sum.errorMessage != null) c.warn else c.accent,
+                    )
+                }
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryBtn("Save URL", { vm.updateServerUrl(serverUrlInput).onSuccess { serverTestStatus = "Saved URL: $it" }.onFailure { serverTestStatus = it.message } }, testTag = "settings_server_save_btn")
                     SecondaryBtn(if (testingServer) "Testing…" else "Test", enabled = !testingServer, onClick = {
                         testingServer = true
                         scope.launch { serverTestStatus = vm.testServerConnection(serverUrlInput).second; testingServer = false }
                     }, testTag = "settings_server_test_btn")
-                    SecondaryBtn("Sync Now", icon = Icons.Outlined.CloudSync, onClick = { vm.triggerImmediateSync() }, testTag = "settings_sync_now_btn")
+                    SecondaryBtn(if (syncInProgress) "Syncing…" else "Sync Now", icon = Icons.Outlined.CloudSync, enabled = !syncInProgress, onClick = { vm.triggerImmediateSync() }, testTag = "settings_sync_now_btn")
                     SecondaryBtn("Account", { onNavigate(Route.Account) }, testTag = "settings_account_btn")
                 }
                 Eyebrow("SYNC CONFLICT RESOLUTION STRATEGY")
