@@ -52,6 +52,7 @@ object PredictiveEngine {
         careerObjectives: List<CareerObjective> = emptyList(),
         dailyCapacityMinutes: Int = 180,
         nowMillis: Long = System.currentTimeMillis(),
+        projects: List<FeatureRecord> = emptyList(),
     ): PredictiveReport {
         val out = mutableListOf<LifePrediction>()
         out += predictGoalCompletion(goals, milestones, tasks, checkins, nowMillis)
@@ -62,14 +63,30 @@ object PredictiveEngine {
         out += predictFocusDeterioration(focusSessions, nowMillis)
         out += predictFinancialBudgetRisk(financeEntries, nowMillis)
         out += predictLearningProgress(skills, roadmaps, careerObjectives, focusSessions, nowMillis)
+        out += predictCareerGap(careerObjectives, skills, roadmaps, nowMillis)
+        out += predictProjectDelay(projects, milestones, tasks, nowMillis)
 
         val enriched = out.map { p ->
             val uncertainty = ((1.0 - p.confidence) * 40.0).roundToInt().coerceIn(5, 35)
             val basis = p.supportingEvidence.firstOrNull().orEmpty()
+            val window = when (p.domain) {
+                PredictionDomain.SCHEDULE_OVERLOAD -> "Next 72 hours"
+                PredictionDomain.TASK_DELAY -> "Next 7 days"
+                PredictionDomain.HABIT_ABANDONMENT, PredictionDomain.FOCUS_DETERIORATION -> "Next 14 days"
+                PredictionDomain.FINANCIAL_BUDGET, PredictionDomain.PROJECT_DELAY, PredictionDomain.DEADLINE_RISK -> "Next 30 days"
+                PredictionDomain.GOAL_COMPLETION, PredictionDomain.LEARNING_PROGRESS, PredictionDomain.CAREER_GAP -> "Next 90 days"
+            }
+            val limitNote = if (p.confidence < 0.5) {
+                "Sparse local sample size; accuracy improves as more completions and logs are recorded."
+            } else {
+                "Statistical model estimate from local Room records; external calendar/market shifts are not modeled."
+            }
             p.copy(
                 basisType = PredictionBasisType.MODEL_ESTIMATE,
                 measuredBasis = basis,
                 uncertaintyMarginPct = uncertainty,
+                timePeriod = window,
+                limitations = limitNote,
             )
         }
         val highRisk = enriched.count { it.riskLevel == RiskLevel.HIGH || it.riskLevel == RiskLevel.CRITICAL }
@@ -99,6 +116,7 @@ object PredictiveEngine {
         careerObjectives: List<CareerObjective> = emptyList(),
         dailyCapacityMinutes: Int = 180,
         nowMillis: Long = System.currentTimeMillis(),
+        projects: List<FeatureRecord> = emptyList(),
     ): PersonalPerformanceReport {
         val cutoff = nowMillis - periodDays * DAY_MS
         val periodTasks = tasks.filter { it.updatedAt >= cutoff || !isClosedTask(it) }
@@ -125,7 +143,7 @@ object PredictiveEngine {
             habits = habits, habitLogs = habitLogs, focusSessions = focusSessions,
             financeEntries = financeEntries, wellbeingEntries = wellbeingEntries,
             skills = skills, roadmaps = roadmaps, careerObjectives = careerObjectives,
-            dailyCapacityMinutes = dailyCapacityMinutes, nowMillis = nowMillis,
+            dailyCapacityMinutes = dailyCapacityMinutes, nowMillis = nowMillis, projects = projects,
         )
 
         val measured = listOf(
@@ -537,6 +555,97 @@ object PredictiveEngine {
                 "Assumes ~20 deliberate-practice hours per proficiency level gap.",
             ),
             recommendedIntervention = if (weeksToClose > 12) "Schedule 3 dedicated 45m deliberate-practice blocks per week." else "Maintain steady practice pace.",
+            calculatedAt = nowMillis,
+        )
+    }
+
+    private fun predictCareerGap(
+        objectives: List<CareerObjective>,
+        skills: List<SkillItem>,
+        roadmaps: List<LearningRoadmap>,
+        nowMillis: Long,
+    ): LifePrediction {
+        val activeObj = objectives.filter { it.status == "Active" }
+        val bySkill = skills.associateBy { it.name.trim().lowercase() }
+        val required = activeObj.flatMap { it.requiredSkills }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val missingCount = required.count { req ->
+            val sk = bySkill[req.lowercase()]
+            sk == null || sk.currentLevel < sk.targetLevel
+        }
+        val gapRatio = if (required.isEmpty()) {
+            if (activeObj.isEmpty()) 0.22 else 0.35
+        } else {
+            missingCount.toDouble() / required.size
+        }
+        val riskScore = gapRatio.coerceIn(0.1, 0.95)
+        val conf = confidenceFromSamples(activeObj.size + skills.size + roadmaps.size, 8)
+        return LifePrediction(
+            id = "pred_career_gap",
+            domain = PredictionDomain.CAREER_GAP,
+            subjectTitle = activeObj.firstOrNull()?.title ?: "Career Skill Alignment",
+            predictedValue = if (required.isEmpty()) "No required skills mapped yet" else "$missingCount/${required.size} required skills below target",
+            probabilityScore = riskScore,
+            riskLevel = scoreToRisk(riskScore),
+            confidence = conf,
+            confidenceLabel = confidenceText(conf, "${activeObj.size} objectives, ${skills.size} skills"),
+            supportingEvidence = listOf(
+                "${activeObj.size} active career objective(s) requiring ${required.size} skill(s); $missingCount open gap(s).",
+                "${roadmaps.size} roadmap(s) linked to close gaps.",
+            ),
+            assumptions = listOf(
+                "Compares required target-role skills against logged skill inventory levels.",
+            ),
+            recommendedIntervention = if (missingCount > 0) "Generate a Career -> Planner milestone & weekly study blocks for open skill gaps." else "Career capability readiness is aligned.",
+            calculatedAt = nowMillis,
+        )
+    }
+
+    private fun predictProjectDelay(
+        projects: List<FeatureRecord>,
+        milestones: List<Milestone>,
+        tasks: List<TaskItem>,
+        nowMillis: Long,
+    ): LifePrediction {
+        val activeProjects = projects.filter { !it.status.equals("Completed", ignoreCase = true) }
+        if (activeProjects.isEmpty()) {
+            val openMs = milestones.count { !it.completed }
+            val overdueTasks = tasks.count { !isClosedTask(it) && isOverdue(it, nowMillis) }
+            val estRisk = if (openMs + overdueTasks == 0) 0.15 else min(0.75, 0.25 + overdueTasks * 0.08)
+            return LifePrediction(
+                id = "pred_project_delay",
+                domain = PredictionDomain.PROJECT_DELAY,
+                subjectTitle = "Execution Projects",
+                predictedValue = if (projects.isEmpty()) "No active execution projects" else "All projects completed",
+                probabilityScore = estRisk,
+                riskLevel = scoreToRisk(estRisk),
+                confidence = confidenceFromSamples(milestones.size + tasks.size, 10),
+                confidenceLabel = confidenceText(confidenceFromSamples(milestones.size + tasks.size, 10), "${milestones.size} milestones"),
+                supportingEvidence = listOf(
+                    "${projects.size} project records; $openMs open milestones, $overdueTasks overdue task(s).",
+                ),
+                assumptions = listOf("Uses overdue tasks and pending milestones when explicit project cards are empty."),
+                recommendedIntervention = if (overdueTasks > 0) "Clear $overdueTasks overdue task(s) or group into an Execution Project." else "Track major deliverables in Execution Projects for critical-path tracking.",
+                calculatedAt = nowMillis,
+            )
+        }
+        val blockedCount = activeProjects.count { it.status.equals("Blocked", ignoreCase = true) || it.status.equals("At Risk", ignoreCase = true) }
+        val overdueTasks = tasks.count { !isClosedTask(it) && isOverdue(it, nowMillis) }
+        val riskScore = ((blockedCount.toDouble() / activeProjects.size) * 0.6 + min(0.35, overdueTasks * 0.05) + 0.15).coerceIn(0.1, 0.96)
+        val conf = confidenceFromSamples(activeProjects.size + milestones.size, 8)
+        return LifePrediction(
+            id = "pred_project_delay",
+            domain = PredictionDomain.PROJECT_DELAY,
+            subjectTitle = activeProjects.first().fields["title"]?.ifBlank { "Execution Projects" } ?: "Execution Projects",
+            predictedValue = "${(riskScore * 100).roundToInt()}% project slip risk ($blockedCount/${activeProjects.size} at risk)",
+            probabilityScore = riskScore,
+            riskLevel = scoreToRisk(riskScore),
+            confidence = conf,
+            confidenceLabel = confidenceText(conf, "${activeProjects.size} active projects"),
+            supportingEvidence = listOf(
+                "${activeProjects.size} active project(s); $blockedCount marked Blocked/At Risk; $overdueTasks overdue queue items.",
+            ),
+            assumptions = listOf("Evaluates project status flags alongside open overdue execution load."),
+            recommendedIntervention = if (riskScore >= 0.5) "Unblock stalled project milestone and isolate a 30-min critical-path task today." else "Active projects are pacing within schedule.",
             calculatedAt = nowMillis,
         )
     }

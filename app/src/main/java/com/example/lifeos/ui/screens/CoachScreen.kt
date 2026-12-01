@@ -1,13 +1,20 @@
 package com.example.lifeos.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -15,6 +22,9 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
@@ -22,6 +32,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,21 +46,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.lifeos.data.db.AiMemoryEntity
 import com.example.lifeos.data.remote.GeminiClient
 import com.example.lifeos.domain.AiProposal
-import com.example.lifeos.domain.AiProviderConfig
 import com.example.lifeos.domain.AiProviderType
 import com.example.lifeos.domain.CoachFormat
 import com.example.lifeos.domain.CoachSectionKind
+import com.example.lifeos.domain.MemoryTier
 import com.example.lifeos.domain.todayDateKey
+import kotlin.math.roundToInt
 import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTextField
+import com.example.lifeos.ui.components.ModuleIconBadge
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.QuietBtn
@@ -58,6 +71,7 @@ import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.components.TitleText
 import com.example.lifeos.ui.navigation.Route
 import com.example.lifeos.ui.theme.LocalLifeosColors
+import com.example.lifeos.ui.theme.tabular
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
 import kotlinx.coroutines.launch
 
@@ -79,6 +93,9 @@ fun CoachScreen(
     val aiUsageLogs by vm.aiUsageLogs.collectAsStateWithLifecycle()
     val toolExecutions by vm.universalToolExecutions.collectAsStateWithLifecycle()
     val lastAiMeta by vm.lastAiResponseMeta.collectAsStateWithLifecycle()
+    val lastReasoning by vm.lastReasoningTrace.collectAsStateWithLifecycle()
+    val executionOutcomes by vm.executionOutcomes.collectAsStateWithLifecycle()
+    val outcomeSummary = remember(executionOutcomes) { vm.summarizeOutcomeLearning() }
 
     var prompt by remember { mutableStateOf("") }
     var statusBanner by remember { mutableStateOf<String?>(null) }
@@ -86,8 +103,11 @@ fun CoachScreen(
     var editingProposal by remember { mutableStateOf<AiProposal?>(null) }
     var showProviderDialog by remember { mutableStateOf(false) }
     var showMemoryConsole by remember { mutableStateOf(false) }
+    var showReasoningPanel by remember { mutableStateOf(false) }
     var newMemoryText by remember { mutableStateOf("") }
+    var newMemoryTier by remember { mutableStateOf(MemoryTier.PREFERENCE) }
     var newMemorySensitive by remember { mutableStateOf(false) }
+    var editingMemory by remember { mutableStateOf<AiMemoryEntity?>(null) }
     val executedLegacy = remember { mutableStateMapOf<String, Boolean>() }
 
     val quickPrompts = listOf(
@@ -105,31 +125,32 @@ fun CoachScreen(
         }
     }
 
-    LifeosScrollScreen {
+    val activeProv = aiPrefs.providers.firstOrNull { it.id == aiPrefs.activeProviderId } ?: aiPrefs.providers.firstOrNull()
+
+    LifeosScrollScreen(maxContentWidth = 840.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TitleText("AI Coach")
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                QuietBtn("Council", onClick = { onNavigate(Route.AgentOrchestrator) }, testTag = "coach_council_btn")
-                QuietBtn("Memory (${aiMemories.size})", icon = Icons.Outlined.Memory, onClick = { showMemoryConsole = !showMemoryConsole }, testTag = "coach_memory_btn")
-                SecondaryBtn(
-                    label = "Run Diagnostic",
-                    icon = Icons.Outlined.AutoAwesome,
-                    onClick = {
-                        scope.launch {
-                            val n = vm.generateOfflineDiagnosticProposals()
-                            vm.showMessage("Diagnostic generated ($n proposal${if (n == 1) "" else "s"} ready).")
-                        }
-                    },
-                    testTag = "coach_run_diagnostic_btn",
-                )
+            Column {
+                TitleText("AI Coach")
+                MutedText("${activeProv?.displayName ?: "Offline"} · ${aiMemories.size} memories")
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = { onNavigate(Route.VoiceAssistant) },
+                    modifier = Modifier.size(48.dp).testTag("coach_voice_btn"),
+                ) {
+                    Icon(Icons.Outlined.Mic, contentDescription = "Voice Assistant", tint = c.accent)
+                }
                 if (messages.isNotEmpty() || proposals.isNotEmpty()) {
                     IconButton(
                         onClick = { scope.launch { vm.clearCoachHistory() } },
-                        modifier = Modifier.testTag("coach_clear_button"),
+                        modifier = Modifier.size(48.dp).testTag("coach_clear_button"),
                     ) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = "Clear history", tint = c.muted)
                     }
@@ -137,14 +158,42 @@ fun CoachScreen(
             }
         }
 
-        // LIFEOS 10.0 Unified Multi-Provider AI Platform Hub
-        val activeProv = aiPrefs.providers.firstOrNull { it.id == aiPrefs.activeProviderId } ?: aiPrefs.providers.firstOrNull()
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            QuietBtn("Council", onClick = { onNavigate(Route.AgentOrchestrator) }, testTag = "coach_council_btn")
+            QuietBtn("Memory (${aiMemories.size})", icon = Icons.Outlined.Memory, onClick = { showMemoryConsole = !showMemoryConsole }, testTag = "coach_memory_btn")
+            QuietBtn(
+                label = "Reasoning",
+                icon = Icons.Outlined.Psychology,
+                onClick = {
+                    if (!showReasoningPanel) vm.refreshReasoningTrace(prompt.ifBlank { "Personal Operating Plan" })
+                    showReasoningPanel = !showReasoningPanel
+                },
+                testTag = "coach_reasoning_toggle_btn",
+            )
+            SecondaryBtn(
+                label = "Run Diagnostic",
+                icon = Icons.Outlined.AutoAwesome,
+                onClick = {
+                    scope.launch {
+                        val n = vm.generateOfflineDiagnosticProposals()
+                        vm.showMessage("Diagnostic generated ($n proposal${if (n == 1) "" else "s"} ready).")
+                    }
+                },
+                testTag = "coach_run_diagnostic_btn",
+            )
+        }
+
+        // Unified Multi-Provider AI Platform Hub
         LifeosCard(accentBorder = c.accentDim, testTag = "coach_provider_card") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Eyebrow("AI PLATFORM HUB")
                 QuietBtn("Configure", icon = Icons.Outlined.Settings, onClick = { showProviderDialog = true }, testTag = "coach_provider_config_btn")
             }
-            MutedText("Active: ${activeProv?.displayName ?: "Local"} (${activeProv?.model ?: ""}) · Fallback chain: ${if (aiPrefs.enableFallbackChain) "ON" else "OFF"}")
+            MutedText("Active: ${activeProv?.displayName ?: "Local"} (${activeProv?.model ?: ""}) · Fallback: ${if (aiPrefs.enableFallbackChain) "ON" else "OFF"}")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 aiPrefs.providers.forEach { p ->
                     FilterChipPill(
@@ -170,9 +219,56 @@ fun CoachScreen(
             }
         }
 
+        if (showReasoningPanel) {
+            val trace = lastReasoning ?: vm.refreshReasoningTrace(prompt.ifBlank { "Personal Operating Plan" })
+            LifeosCard(accentBorder = c.info, testTag = "coach_reasoning_panel") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Eyebrow("REASONING TRACE & OUTCOME CALIBRATION")
+                    StatusPill("${trace.confidencePct}% confidence", "info")
+                }
+                Text(trace.chosenStrategy, style = MaterialTheme.typography.titleSmall, color = c.text)
+                if (trace.constraintWarnings.isNotEmpty()) {
+                    trace.constraintWarnings.forEach { w ->
+                        Text("Constraint: $w", style = MaterialTheme.typography.bodySmall, color = c.warn)
+                    }
+                }
+                trace.steps.forEach { st ->
+                    MutedText("[${st.phase}] ${st.title}: ${st.detail}")
+                }
+                if (trace.comparedOptions.isNotEmpty()) {
+                    Eyebrow("TRADEOFF COMPARISON")
+                    trace.comparedOptions.forEach { opt ->
+                        MutedText("• ${opt.label} (${opt.score}/100): ${opt.tradeoff}")
+                    }
+                }
+                LifeosCard(backgroundColor = c.surface2) {
+                    Eyebrow("OUTCOME LEARNING (${outcomeSummary.totalOutcomes} EVENTS)")
+                    Text(outcomeSummary.adaptationAdvice, style = MaterialTheme.typography.bodySmall, color = c.text)
+                }
+            }
+        }
+
         if (showMemoryConsole) {
             LifeosCard(accentBorder = c.accent, testTag = "coach_memory_console") {
-                Eyebrow("PERSONAL AI MEMORY & USAGE CONSOLE")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Eyebrow("5-TIER AI MEMORY & USAGE CONSOLE")
+                    QuietBtn(
+                        label = "Consolidate",
+                        onClick = { scope.launch { vm.consolidateAiMemories() } },
+                        testTag = "coach_memory_consolidate_btn",
+                    )
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MemoryTier.entries.forEach { tier ->
+                        FilterChipPill(
+                            label = tier.label,
+                            selected = newMemoryTier == tier,
+                            onClick = { newMemoryTier = tier },
+                            testTag = "coach_memory_tier_${tier.name}",
+                        )
+                    }
+                }
+                MutedText(newMemoryTier.description)
                 LifeosTextField(newMemoryText, { newMemoryText = it }, "Remember a personal preference or constraint", testTag = "coach_memory_input")
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Mark sensitive (local-only privacy)", style = MaterialTheme.typography.bodySmall, color = c.sub)
@@ -185,7 +281,15 @@ fun CoachScreen(
                         onClick = {
                             val txt = newMemoryText.trim()
                             newMemoryText = ""
-                            scope.launch { vm.addAiMemory(txt, category = "preference", importance = 4, privacySensitive = newMemorySensitive) }
+                            scope.launch {
+                                vm.addTieredAiMemory(
+                                    content = txt,
+                                    category = newMemoryTier.name.lowercase(),
+                                    tier = newMemoryTier,
+                                    importance = 4,
+                                    privacySensitive = newMemorySensitive,
+                                )
+                            }
                         },
                         testTag = "coach_memory_save_btn",
                     )
@@ -196,14 +300,19 @@ fun CoachScreen(
                 if (aiMemories.isEmpty()) {
                     MutedText("No saved AI memories yet.")
                 } else {
-                    aiMemories.take(6).forEach { m ->
+                    aiMemories.take(10).forEach { m ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(m.content, style = MaterialTheme.typography.bodySmall, color = c.text)
-                                MutedText("${m.category}${if (m.privacySensitive) " · Local-only" else ""}")
+                                MutedText("${m.memoryTier} · ${(m.confidence * 100).roundToInt()}% conf${if (m.privacySensitive) " · Local-only" else ""}")
                             }
-                            IconButton(onClick = { scope.launch { vm.deleteAiMemory(m.id) } }, modifier = Modifier.testTag("coach_del_mem_${m.id}")) {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete memory", tint = c.muted)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { editingMemory = m }, modifier = Modifier.testTag("coach_edit_mem_${m.id}")) {
+                                    Icon(Icons.Outlined.Edit, contentDescription = "Correct memory", tint = c.accent)
+                                }
+                                IconButton(onClick = { scope.launch { vm.deleteAiMemory(m.id) } }, modifier = Modifier.testTag("coach_del_mem_${m.id}")) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete memory", tint = c.muted)
+                                }
                             }
                         }
                     }
@@ -228,7 +337,7 @@ fun CoachScreen(
         }
 
         if (!consentAccepted) {
-            LifeosCard(accentBorder = c.warnLine) {
+            LifeosCard(accentBorder = c.warnLine, stripeColor = c.warn) {
                 Eyebrow("AI Data Notice", color = c.warn)
                 Text(
                     text = "When you send a message, LIFEOS sends only authorized module summaries (configurable in Settings) to your configured AI provider (or runs offline).",
@@ -271,7 +380,7 @@ fun CoachScreen(
             }
         }
 
-        // Structured AI Proposals Inbox (Preview, Edit, Approve, Reject)
+        // Structured AI Proposals Inbox
         if (proposals.isNotEmpty()) {
             LifeosCard(accentBorder = c.accent, backgroundColor = c.accentSoft) {
                 Eyebrow("STRUCTURED AI PROPOSALS (${proposals.count { it.status == "PENDING" }} pending · ${proposals.size} total)")
@@ -281,14 +390,22 @@ fun CoachScreen(
                         "REJECTED" -> "bad"
                         else -> if (prop.isValid) "info" else "warn"
                     }
-                    LifeosCard(backgroundColor = c.surface, testTag = "proposal_card_${prop.id}") {
+                    LifeosCard(
+                        backgroundColor = c.surface,
+                        stripeColor = if (prop.status == "APPROVED") c.accent else if (prop.status == "REJECTED") c.bad else c.info,
+                        testTag = "proposal_card_${prop.id}",
+                    ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             StatusPill(prop.actionType.replace("_", " "), "accent")
                             StatusPill(prop.status, statusTone)
                         }
                         Text(prop.title.ifBlank { prop.actionType }, style = MaterialTheme.typography.titleMedium, color = c.text)
                         if (prop.explanation.isNotBlank()) MutedText(prop.explanation)
-                        MutedText("Source: ${prop.sourceContext}")
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            StatusPill("Priority: ${prop.priority}", "neutral")
+                            StatusPill("${prop.estimatedMinutes ?: 25}m", "info")
+                            prop.dueDate?.let { StatusPill(it.take(10), "neutral") }
+                        }
                         if (!prop.isValid && prop.validationErrors.isNotEmpty()) {
                             Text("Validation: ${prop.validationErrors.joinToString("; ")}", color = c.badText, style = MaterialTheme.typography.bodySmall)
                         }
@@ -325,11 +442,12 @@ fun CoachScreen(
             }
         }
 
+        // Conversational Chat Bubbles
         if (messages.isEmpty()) {
-            LifeosCard {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = c.accent)
-                    Column {
+            LifeosCard(elevated = true) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ModuleIconBadge(Icons.Outlined.AutoAwesome, tint = c.accent, containerColor = c.accentSoft)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Full-Context AI Coach", style = MaterialTheme.typography.titleMedium, color = c.text)
                         MutedText("Generates validated, editable proposals for goals, milestones, tasks, habits, schedules, and weekly plans.")
                     }
@@ -338,69 +456,90 @@ fun CoachScreen(
         } else {
             messages.forEach { msg ->
                 if (msg.role == "user") {
-                    LifeosCard(backgroundColor = c.surface2) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Eyebrow("You", color = c.sub)
-                            if (msg.status == "failed") {
-                                QuietBtn("Retry", { if (consentAccepted && !sending) sendPrompt(msg.content) }, testTag = "coach_retry_${msg.id}")
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                        Surface(
+                            modifier = Modifier.widthIn(max = 520.dp),
+                            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 4.dp, bottomStart = 18.dp, bottomEnd = 18.dp),
+                            color = c.accentSoft,
+                            border = BorderStroke(1.dp, c.accentDim.copy(alpha = 0.5f)),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Eyebrow("You", color = c.accent)
+                                    if (msg.status == "failed") {
+                                        QuietBtn("Retry", { if (consentAccepted && !sending) sendPrompt(msg.content) }, testTag = "coach_retry_${msg.id}")
+                                    }
+                                }
+                                Text(text = msg.content, style = MaterialTheme.typography.bodyLarge, color = c.text)
                             }
                         }
-                        Text(text = msg.content, style = MaterialTheme.typography.bodyLarge, color = c.text)
                     }
                 } else {
                     val (cleanContent, inlineProps) = remember(msg.content) { CoachFormat.parseActionProposals(msg.content) }
                     val parsed = remember(cleanContent) { CoachFormat.parseCoachReply(cleanContent) }
                     val hasInboxForMsg = remember(proposals, msg.id) { proposals.any { it.messageId == msg.id } }
 
-                    if (parsed.sections.isEmpty()) {
-                        LifeosCard {
-                            Eyebrow("LIFEOS Coach")
-                            Text(text = parsed.intro, style = MaterialTheme.typography.bodyLarge, color = c.text)
-                        }
-                    } else {
-                        if (parsed.intro.isNotEmpty()) Text(parsed.intro, style = MaterialTheme.typography.bodyMedium, color = c.sub)
-                        parsed.sections.forEach { sec ->
-                            val isNext = sec.kind == CoachSectionKind.NEXT
-                            LifeosCard(
-                                accentBorder = if (isNext) c.accentDim else c.line,
-                                backgroundColor = if (isNext) c.focusBg else c.surface,
-                            ) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Eyebrow(sec.kind.title, color = if (isNext) c.accent else c.sub)
-                                    if (isNext && parsed.effort != null) StatusPill(parsed.effort, tone = "accent")
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                        Column(modifier = Modifier.widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (parsed.sections.isEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp),
+                                    color = c.surface,
+                                    border = BorderStroke(1.dp, c.line),
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Eyebrow("LIFEOS Coach")
+                                        Text(text = parsed.intro, style = MaterialTheme.typography.bodyLarge, color = c.text)
+                                    }
                                 }
-                                Text(text = sec.body, style = MaterialTheme.typography.bodyLarge, color = c.text)
-                                if (isNext && inlineProps.isEmpty() && !hasInboxForMsg) {
-                                    val actionTitle = CoachFormat.nextActionTitle(sec.body)
-                                    SecondaryBtn(
-                                        label = "+ Save to Planner",
-                                        onClick = {
-                                            scope.launch {
-                                                vm.addTask(title = actionTitle, dueAt = todayDateKey())
-                                                statusBanner = "Saved \"$actionTitle\" to Planner."
-                                            }
-                                        },
-                                        testTag = "coach_save_task_${msg.id}",
-                                    )
+                            } else {
+                                if (parsed.intro.isNotEmpty()) Text(parsed.intro, style = MaterialTheme.typography.bodyMedium, color = c.sub)
+                                parsed.sections.forEach { sec ->
+                                    val isNext = sec.kind == CoachSectionKind.NEXT
+                                    LifeosCard(
+                                        accentBorder = if (isNext) c.accentDim else c.line,
+                                        stripeColor = if (isNext) c.accent else null,
+                                        backgroundColor = if (isNext) c.focusBg else c.surface,
+                                        contentPadding = PaddingValues(14.dp),
+                                    ) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Eyebrow(sec.kind.title, color = if (isNext) c.accent else c.sub)
+                                            if (isNext && parsed.effort != null) StatusPill(parsed.effort, tone = "accent")
+                                        }
+                                        Text(text = sec.body, style = MaterialTheme.typography.bodyLarge, color = c.text)
+                                        if (isNext && inlineProps.isEmpty() && !hasInboxForMsg) {
+                                            val actionTitle = CoachFormat.nextActionTitle(sec.body)
+                                            SecondaryBtn(
+                                                label = "+ Save to Planner",
+                                                onClick = {
+                                                    scope.launch {
+                                                        vm.addTask(title = actionTitle, dueAt = todayDateKey())
+                                                        statusBanner = "Saved \"$actionTitle\" to Planner."
+                                                    }
+                                                },
+                                                testTag = "coach_save_task_${msg.id}",
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
 
-                    if (!hasInboxForMsg && inlineProps.isNotEmpty()) {
-                        inlineProps.forEachIndexed { idx, prop ->
-                            val propKey = "${msg.id}_$idx"
-                            val done = executedLegacy[propKey] == true
-                            LifeosCard(backgroundColor = c.surface2) {
-                                Text("${prop.type}: ${prop.title}", style = MaterialTheme.typography.titleMedium, color = c.text)
-                                if (done) StatusPill("Executed ✓", "accent")
-                                else PrimaryBtn("Approve & Create", onClick = {
-                                    scope.launch {
-                                        val res = vm.executeCoachProposal(prop)
-                                        executedLegacy[propKey] = true
-                                        vm.showMessage(res)
+                            if (!hasInboxForMsg && inlineProps.isNotEmpty()) {
+                                inlineProps.forEachIndexed { idx, prop ->
+                                    val propKey = "${msg.id}_$idx"
+                                    val done = executedLegacy[propKey] == true
+                                    LifeosCard(backgroundColor = c.surface2) {
+                                        Text("${prop.type}: ${prop.title}", style = MaterialTheme.typography.titleMedium, color = c.text)
+                                        if (done) StatusPill("Executed ✓", "accent")
+                                        else PrimaryBtn("Approve & Create", onClick = {
+                                            scope.launch {
+                                                val res = vm.executeCoachProposal(prop)
+                                                executedLegacy[propKey] = true
+                                                vm.showMessage(res)
+                                            }
+                                        }, testTag = "coach_exec_${msg.id}_$idx")
                                     }
-                                }, testTag = "coach_exec_${msg.id}_$idx")
+                                }
                             }
                         }
                     }
@@ -408,7 +547,8 @@ fun CoachScreen(
             }
         }
 
-        LifeosCard {
+        // Composer Card
+        LifeosCard(elevated = true, accentBorder = c.line) {
             LifeosTextField(
                 value = prompt,
                 onValueChange = { prompt = it },
@@ -420,6 +560,7 @@ fun CoachScreen(
             )
             PrimaryBtn(
                 label = if (sending) "Thinking…" else "Ask Coach",
+                icon = Icons.Outlined.Send,
                 enabled = consentAccepted && !sending && prompt.trim().isNotEmpty(),
                 onClick = { sendPrompt(prompt) },
                 modifier = Modifier.fillMaxWidth(),
@@ -427,152 +568,56 @@ fun CoachScreen(
             )
             if (sending) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    CircularProgressIndicator(color = c.accent)
+                    CircularProgressIndicator(color = c.accent, modifier = Modifier.size(24.dp))
                 }
             }
         }
         Spacer(Modifier.height(16.dp))
     }
 
-    previewProposal?.let { p ->
-        AlertDialog(
-            onDismissRequest = { previewProposal = null },
-            containerColor = c.surface,
-            title = { Text("Proposal Preview", color = c.text) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Action: ${p.actionType}", color = c.accent, style = MaterialTheme.typography.labelMedium)
-                    Text("Title: ${p.title}", color = c.text, style = MaterialTheme.typography.titleMedium)
-                    if (p.explanation.isNotBlank()) MutedText("Why: ${p.explanation}")
-                    MutedText("Priority: ${p.priority} · Due/Target: ${p.dueDate ?: p.targetDate ?: "Default"} · Est: ${p.estimatedMinutes ?: 25}m")
-                    MutedText("Source: ${p.sourceContext}")
-                    MutedText("Validation: ${if (p.isValid) "Valid" else p.validationErrors.joinToString()}")
-                    if (p.tasksBatch.isNotEmpty()) {
-                        Eyebrow("BATCH TASKS (${p.tasksBatch.size})")
-                        p.tasksBatch.forEach { t -> MutedText("• ${t.title} (${t.priority}, ${t.estimatedMinutes ?: 25}m)") }
-                    }
-                }
+    previewProposal?.let { p -> CoachPreviewProposalDialog(p) { previewProposal = null } }
+    editingProposal?.let { target ->
+        CoachEditProposalDialog(
+            target = target,
+            onSave = { updated ->
+                scope.launch { vm.updateAiProposal(updated) }
+                editingProposal = null
             },
-            confirmButton = { TextButton(onClick = { previewProposal = null }) { Text("Close", color = c.accent) } },
+            onDismiss = { editingProposal = null },
         )
     }
-
-    editingProposal?.let { target ->
-        var editTitle by remember(target.id) { mutableStateOf(target.title) }
-        var editExplanation by remember(target.id) { mutableStateOf(target.explanation) }
-        var editPriority by remember(target.id) { mutableStateOf(target.priority) }
-        var editDate by remember(target.id) { mutableStateOf(target.dueDate ?: target.targetDate.orEmpty()) }
-        var editMinutes by remember(target.id) { mutableStateOf((target.estimatedMinutes ?: 25).toString()) }
-
+    if (showProviderDialog) {
+        CoachProviderConfigDialog(vm = vm, aiPrefs = aiPrefs, onDismiss = { showProviderDialog = false })
+    }
+    editingMemory?.let { mem ->
+        var draftText by remember(mem) { mutableStateOf(mem.content) }
+        var draftTier by remember(mem) {
+            mutableStateOf(runCatching { MemoryTier.valueOf(mem.memoryTier) }.getOrDefault(MemoryTier.PREFERENCE))
+        }
         AlertDialog(
-            onDismissRequest = { editingProposal = null },
+            onDismissRequest = { editingMemory = null },
             containerColor = c.surface,
-            title = { Text("Edit AI Proposal", color = c.text) },
+            title = { Text("Correct AI Memory", color = c.text) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LifeosTextField(editTitle, { editTitle = it }, "Title", testTag = "proposal_edit_title")
-                    LifeosTextField(editExplanation, { editExplanation = it }, "Explanation", singleLine = false, minLines = 2)
-                    LifeosTextField(editDate, { editDate = it }, "Due / Target date (YYYY-MM-DD)")
-                    LifeosTextField(editMinutes, { editMinutes = it.filter { ch -> ch.isDigit() }.take(4) }, "Estimated minutes", keyboardType = KeyboardType.Number)
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("low", "medium", "high", "critical").forEach { pr ->
-                            FilterChipPill(pr, editPriority == pr, { editPriority = pr })
+                    LifeosTextField(draftText, { draftText = it }, "Memory content", singleLine = false, minLines = 2, testTag = "coach_edit_mem_input")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MemoryTier.entries.forEach { tier ->
+                            FilterChipPill(tier.label, draftTier == tier, { draftTier = tier })
                         }
                     }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val mins = editMinutes.toIntOrNull()?.coerceIn(5, 480)
-                    val cleanDate = editDate.trim().takeIf { it.isNotEmpty() }
-                    scope.launch {
-                        vm.updateAiProposal(
-                            target.copy(
-                                title = editTitle.trim(),
-                                explanation = editExplanation.trim(),
-                                priority = editPriority,
-                                dueDate = cleanDate,
-                                targetDate = cleanDate,
-                                estimatedMinutes = mins,
-                            ),
-                        )
-                    }
-                    editingProposal = null
-                }) { Text("Save", color = c.accent) }
-            },
-            dismissButton = { TextButton(onClick = { editingProposal = null }) { Text("Cancel", color = c.muted) } },
-        )
-    }
-
-    if (showProviderDialog) {
-        val customProv = aiPrefs.providers.firstOrNull { it.id == "openai_custom" } ?: AiProviderConfig(
-            id = "openai_custom",
-            type = AiProviderType.OPENAI_COMPATIBLE,
-            displayName = "OpenAI-Compatible / Local LLM",
-            baseUrl = "https://api.openai.com/v1",
-            model = "gpt-4o-mini",
-        )
-        var baseUrlInput by remember(showProviderDialog) { mutableStateOf(customProv.baseUrl) }
-        var modelInput by remember(showProviderDialog) { mutableStateOf(customProv.model) }
-        var apiKeyInput by remember(showProviderDialog) { mutableStateOf("") }
-        var fallbackEnabled by remember(showProviderDialog) { mutableStateOf(aiPrefs.enableFallbackChain) }
-        var toolCallingEnabled by remember(showProviderDialog) { mutableStateOf(aiPrefs.enableStructuredToolCalling) }
-        var testStatus by remember(showProviderDialog) { mutableStateOf<String?>(null) }
-
-        AlertDialog(
-            onDismissRequest = { showProviderDialog = false },
-            containerColor = c.surface,
-            title = { Text("Configure AI Platform & OpenAI Endpoint", color = c.text) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LifeosTextField(baseUrlInput, { baseUrlInput = it }, "OpenAI-Compatible Base URL", testTag = "coach_provider_baseurl_input")
-                    LifeosTextField(modelInput, { modelInput = it }, "Model Name", testTag = "coach_provider_model_input")
-                    LifeosTextField(apiKeyInput, { apiKeyInput = it }, "Provider API Key (optional for local Ollama)", isPassword = true, testTag = "coach_provider_apikey_input")
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Automatic fallback chain", style = MaterialTheme.typography.bodySmall, color = c.text)
-                        Switch(checked = fallbackEnabled, onCheckedChange = { fallbackEnabled = it }, modifier = Modifier.testTag("coach_provider_fallback_switch"))
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Structured Universal Tool Calling", style = MaterialTheme.typography.bodySmall, color = c.text)
-                        Switch(checked = toolCallingEnabled, onCheckedChange = { toolCallingEnabled = it }, modifier = Modifier.testTag("coach_provider_tools_switch"))
-                    }
-                    if (testStatus != null) MutedText(testStatus!!)
-                    SecondaryBtn(
-                        label = "Test Connection",
-                        onClick = {
-                            scope.launch {
-                                if (apiKeyInput.isNotBlank()) vm.saveCustomProviderApiKey(customProv.id, apiKeyInput)
-                                val res = vm.testAiProvider(customProv.copy(baseUrl = baseUrlInput.trim(), model = modelInput.trim(), enabled = true))
-                                testStatus = "${if (res.reachable) "OK" else "FAIL"} (${res.latencyMs}ms): ${res.message}"
-                            }
-                        },
-                        testTag = "coach_provider_test_btn",
-                    )
                 }
             },
             confirmButton = {
                 TextButton(
+                    enabled = draftText.isNotBlank(),
                     onClick = {
-                        scope.launch {
-                            if (apiKeyInput.isNotBlank()) vm.saveCustomProviderApiKey(customProv.id, apiKeyInput)
-                            val updatedList = aiPrefs.providers.map { p ->
-                                if (p.id == customProv.id) p.copy(baseUrl = baseUrlInput.trim(), model = modelInput.trim(), enabled = true) else p
-                            }
-                            vm.saveAiPlatformPrefs(
-                                aiPrefs.copy(
-                                    enableFallbackChain = fallbackEnabled,
-                                    enableStructuredToolCalling = toolCallingEnabled,
-                                    providers = updatedList,
-                                ),
-                            )
-                        }
-                        showProviderDialog = false
+                        scope.launch { vm.correctAiMemory(mem, draftText.trim(), draftTier, null) }
+                        editingMemory = null
                     },
-                    modifier = Modifier.testTag("coach_provider_save_btn"),
-                ) { Text("Save", color = c.accent) }
+                ) { Text("Save Correction", color = c.accent) }
             },
-            dismissButton = { TextButton(onClick = { showProviderDialog = false }) { Text("Cancel", color = c.muted) } },
+            dismissButton = { TextButton(onClick = { editingMemory = null }) { Text("Cancel", color = c.muted) } },
         )
     }
 }
-

@@ -1,7 +1,11 @@
 package com.example.lifeos.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkAdd
@@ -35,6 +40,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +68,7 @@ import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.MetricTile
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.ProgressBar
@@ -68,8 +78,11 @@ import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.navigation.Route
 import com.example.lifeos.ui.theme.JetBrainsMonoFamily
 import com.example.lifeos.ui.theme.LocalLifeosColors
+import com.example.lifeos.ui.theme.LocalReducedMotion
+import com.example.lifeos.ui.theme.tabular
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun FocusScreen(
@@ -78,6 +91,7 @@ fun FocusScreen(
     onBack: () -> Unit,
 ) {
     val c = LocalLifeosColors.current
+    val reducedMotion = LocalReducedMotion.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val timerState by FocusTimerManager.state.collectAsStateWithLifecycle()
@@ -112,7 +126,13 @@ fun FocusScreen(
     }
 
     val totalSeconds = timerState.totalSeconds.coerceAtLeast(1)
-    val progress = 1f - (timerState.remainingSeconds.toFloat() / totalSeconds.toFloat())
+    val progress = (1f - (timerState.remainingSeconds.toFloat() / totalSeconds.toFloat())).coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress,
+        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 450),
+        label = "focus_ring_progress",
+    )
+    val ringProgress = if (reducedMotion) progress else animatedProgress
     val hrs = timerState.remainingSeconds / 3600
     val mins = (timerState.remainingSeconds % 3600) / 60
     val secs = timerState.remainingSeconds % 60
@@ -148,11 +168,11 @@ fun FocusScreen(
 
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Time & Focus", onBack = onBack) },
+        topBar = { LifeosTopBar(title = "Time & Focus", subtitle = "Deep work telemetry & soundscapes", onBack = onBack) },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
             if (!hasNotifPerm || !ignoringBattery) {
-                LifeosCard(accentBorder = c.warnLine) {
+                LifeosCard(accentBorder = c.warnLine, stripeColor = c.warn) {
                     Eyebrow("BACKGROUND RELIABILITY CHECK", color = c.warn)
                     MutedText(
                         buildString {
@@ -167,7 +187,7 @@ fun FocusScreen(
                 }
             }
 
-            LifeosCard(accentBorder = c.accentDim, backgroundColor = c.focusBg) {
+            LifeosCard(accentBorder = c.accentDim, backgroundColor = c.focusBg, stripeColor = c.accent, elevated = true) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Eyebrow("PERSISTENT DEEP WORK TIMER")
                     StatusPill(
@@ -178,6 +198,60 @@ fun FocusScreen(
                         },
                         tone = if (timerState.isRunning) "accent" else "info",
                     )
+                }
+
+                // Circular Focus Progress Ring Hero
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(204.dp)
+                            .testTag("focus_progress_ring"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(modifier = Modifier.size(204.dp)) {
+                            val strokeW = 12.dp.toPx()
+                            val inset = strokeW / 2f + 4.dp.toPx()
+                            val arcSize = Size(this.size.width - inset * 2, this.size.height - inset * 2)
+                            drawArc(
+                                color = c.surface2,
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = arcSize,
+                                style = Stroke(width = strokeW, cap = StrokeCap.Round),
+                            )
+                            drawArc(
+                                color = c.accent,
+                                startAngle = -90f,
+                                sweepAngle = ringProgress * 360f,
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = arcSize,
+                                style = Stroke(width = strokeW, cap = StrokeCap.Round),
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = clockDisplay,
+                                fontFamily = JetBrainsMonoFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = if (hrs > 0) 32.sp else 42.sp,
+                                style = MaterialTheme.typography.displayMedium.tabular(),
+                                color = c.accent,
+                            )
+                            Text(
+                                text = "${(progress * 100f).roundToInt()}% · ${timerState.totalMinutes}m block",
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = c.muted,
+                            )
+                        }
+                    }
                 }
 
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -248,14 +322,6 @@ fun FocusScreen(
                     SecondaryBtn("+5m", { FocusTimerManager.adjustRemainingMinutes(context, 5) }, testTag = "focus_plus5_btn")
                 }
 
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = clockDisplay,
-                    fontFamily = JetBrainsMonoFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = if (hrs > 0) 40.sp else 52.sp,
-                    color = c.accent,
-                )
                 ProgressBar(fraction = progress)
                 MutedText("Timestamp-backed persistence survives backgrounding and app restarts without duplicate logs.")
 
@@ -289,14 +355,16 @@ fun FocusScreen(
                 }
             }
 
-            // Focus Statistics Card
+            // Focus Statistics Bento Card
             LifeosCard {
                 Eyebrow("FOCUS STATISTICS")
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column { Text("${focusTodayMins}m", style = MaterialTheme.typography.titleMedium, color = c.text); MutedText("Today") }
-                    Column { Text("${focus7dMins}m", style = MaterialTheme.typography.titleMedium, color = c.text); MutedText("7 Days") }
-                    Column { Text("${focusTotalMins}m", style = MaterialTheme.typography.titleMedium, color = c.text); MutedText("All Time") }
-                    Column { Text("${avgMins}m", style = MaterialTheme.typography.titleMedium, color = c.text); MutedText("Avg (${sessions.size})") }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricTile("Today", "${focusTodayMins}m", accentColor = c.accent, modifier = Modifier.weight(1f))
+                    MetricTile("7 Days", "${focus7dMins}m", accentColor = c.info, modifier = Modifier.weight(1f))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricTile("All Time", "${focusTotalMins}m", accentColor = c.warn, modifier = Modifier.weight(1f))
+                    MetricTile("Avg (${sessions.size})", "${avgMins}m", accentColor = c.sub, modifier = Modifier.weight(1f))
                 }
             }
 

@@ -67,13 +67,20 @@ sealed class VoiceExecutionResult {
 
 @Serializable
 enum class AgentId(val displayName: String, val responsibility: String) {
+    CHIEF_INTELLIGENCE("Chief Intelligence Agent", "Central coordinator delegating specialist tasks, validating outputs & resolving conflicts"),
     STRATEGY("Strategy Agent", "Long-range goal portfolio alignment, conflict resolution & strategic pivots"),
     PRODUCTIVITY("Productivity Agent", "Daily schedule distribution, focus capacity & priority sequencing"),
     FINANCE("Finance Agent", "Cash-flow diagnostics, savings velocity & budget risk guardrails"),
     CAREER("Career Agent", "Career objective planning, skill gap evaluation & job/interview readiness"),
     LEARNING("Learning Agent", "Learning roadmaps, deliberate practice blocks & resource synthesis"),
     RESEARCH("Research Agent", "Second Brain, Knowledge Graph, Wisdom models & questionnaire synthesis"),
+    KNOWLEDGE("Knowledge Agent", "Cross-module note & document indexing, cross-linking & retrieval"),
     HABIT("Habit Agent", "Habit streak protection, minimum-action fallbacks & recovery plans"),
+    PROJECT_MANAGER("Project Manager Agent", "Execution project tracking, milestone dependencies & critical path review"),
+    DECISION_ANALYST("Decision Analyst Agent", "Decision option weighting, reversibility checks & second-order analysis"),
+    SECURITY("Security Agent", "Vault posture, encryption verification, privacy scope audit & access guardrails"),
+    AUTOMATION("Automation Agent", "Workflow safety verification, trigger tuning & autonomy boundary checks"),
+    SYSTEM_RELIABILITY("System Reliability Agent", "Database health, worker latency, backup readiness & telemetry audit"),
     ACCOUNTABILITY("Accountability Agent", "Execution follow-through, check-in cadence & milestone verification"),
 }
 
@@ -102,6 +109,11 @@ enum class AgentTool {
     READ_CAREER_LEARNING,
     SEARCH_KNOWLEDGE,
     READ_PREDICTIONS,
+    READ_PROJECTS,
+    READ_DECISIONS,
+    READ_SECURITY_POSTURE,
+    READ_AUTOMATION,
+    READ_SYSTEM_HEALTH,
     PROPOSE_GOAL,
     PROPOSE_MILESTONE,
     PROPOSE_TASKS,
@@ -109,7 +121,10 @@ enum class AgentTool {
     PROPOSE_SCHEDULE,
     PROPOSE_GOAL_ADJUSTMENT,
     PROPOSE_LEARNING_PROJECT,
+    PROPOSE_PROJECT_ACTION,
+    PROPOSE_BUDGET_ACTION,
     LINK_KNOWLEDGE_EDGE,
+    ORCHESTRATE_DELEGATION,
 }
 
 @Serializable
@@ -162,6 +177,8 @@ enum class PredictionDomain(val label: String) {
     FOCUS_DETERIORATION("Focus Consistency Deterioration"),
     FINANCIAL_BUDGET("Financial Budget Risk"),
     LEARNING_PROGRESS("Learning Progress Forecast"),
+    CAREER_GAP("Career Gap Risk"),
+    PROJECT_DELAY("Project Delay Risk"),
 }
 
 @Serializable
@@ -184,6 +201,8 @@ data class LifePrediction(
     val basisType: PredictionBasisType = PredictionBasisType.MODEL_ESTIMATE,
     val measuredBasis: String = "",
     val uncertaintyMarginPct: Int = 15,
+    val timePeriod: String = "Next 30 days",
+    val limitations: String = "Model estimate derived strictly from locally stored records; external context is excluded.",
 )
 
 data class PredictiveReport(
@@ -337,6 +356,43 @@ data class TwinAssumptions(
     val careerSalaryDeltaPct: Double = 25.0,
     val careerTransitionMonths: Int = 6,
     val horizonDays: Int = 90,
+    val monthlyIncome: Double = 4500.0,
+    val monthlyFixedExpenses: Double = 2800.0,
+    val debtBalance: Double = 0.0,
+    val debtAprPct: Double = 6.5,
+    val goalPriorityWeight: Double = 1.0,
+)
+
+@Serializable
+enum class TwinScenarioTier(val label: String) {
+    CONSERVATIVE("Conservative"),
+    EXPECTED("Expected"),
+    AMBITIOUS("Ambitious"),
+    USER_DEFINED("User-Defined"),
+}
+
+@Serializable
+data class TwinSensitivityItem(
+    val parameter: String,
+    val impactScore: Double,
+    val directionNote: String,
+)
+
+@Serializable
+data class TwinScenarioTierResult(
+    val tier: TwinScenarioTier,
+    val headlineMetric: String,
+    val riskSummary: String,
+    val result: TwinSimulationResult,
+)
+
+@Serializable
+data class TwinScenarioPack(
+    val domain: TwinScenarioDomain,
+    val tiers: List<TwinScenarioTierResult>,
+    val sensitivityDrivers: List<TwinSensitivityItem>,
+    val netMonthlyCashFlow: Double,
+    val projectedDebtPayoffMonths: Int,
 )
 
 @Serializable
@@ -490,6 +546,7 @@ data class DeviceIntegrationStatus(
     val permissionName: String? = null,
     val summary: String,
     val degradedFallback: String,
+    val userEnabled: Boolean = true,
 )
 
 data class DeviceCalendarEvent(

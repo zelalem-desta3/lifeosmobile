@@ -1,5 +1,7 @@
 package com.example.lifeos.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +38,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,10 +66,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lifeos.domain.todayDateKey
 import com.example.lifeos.ui.theme.LocalLifeosColors
+import com.example.lifeos.ui.theme.LocalReducedMotion
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -75,43 +82,62 @@ import java.time.ZoneOffset
 fun LifeosTopBar(
     title: String,
     onBack: (() -> Unit)? = null,
+    subtitle: String? = null,
     actions: @Composable () -> Unit = {},
 ) {
     val c = LocalLifeosColors.current
-    TopAppBar(
-        title = {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                color = c.text,
-                maxLines = 1,
-            )
-        },
-        navigationIcon = {
-            if (onBack != null) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.testTag("top_back_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Navigate back",
-                        tint = c.text,
+    Column(modifier = Modifier.fillMaxWidth().background(c.surface)) {
+        TopAppBar(
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = c.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-            }
-        },
-        actions = { actions() },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = c.surface,
-            titleContentColor = c.text,
-        ),
-    )
+            },
+            navigationIcon = {
+                if (onBack != null) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("top_back_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Navigate back",
+                            tint = c.text,
+                        )
+                    }
+                }
+            },
+            actions = { actions() },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = c.surface,
+                titleContentColor = c.text,
+            ),
+        )
+        HorizontalDivider(thickness = 1.dp, color = c.lineSubtle)
+    }
 }
 
 @Composable
 fun LifeosScrollScreen(
     modifier: Modifier = Modifier,
+    maxContentWidth: Dp = 680.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalLifeosColors.current
@@ -125,7 +151,7 @@ fun LifeosScrollScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 600.dp)
+                .widthIn(max = maxContentWidth)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -140,11 +166,16 @@ fun LifeosCard(
     onClick: (() -> Unit)? = null,
     accentBorder: Color? = null,
     backgroundColor: Color? = null,
+    stripeColor: Color? = null,
+    elevated: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     testTag: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalLifeosColors.current
     val shape = RoundedCornerShape(16.dp)
+    val bg = backgroundColor ?: if (elevated) c.surfaceElevated else c.surface
+    val border = accentBorder ?: if (elevated) c.cardLine else c.line
     val mod = modifier
         .fillMaxWidth()
         .clip(shape)
@@ -153,14 +184,34 @@ fun LifeosCard(
     Surface(
         modifier = mod,
         shape = shape,
-        color = backgroundColor ?: c.surface,
-        border = BorderStroke(1.dp, accentBorder ?: c.line),
+        color = bg,
+        tonalElevation = if (elevated) 2.dp else 0.dp,
+        shadowElevation = if (elevated && !c.isDark) 2.dp else 0.dp,
+        border = BorderStroke(1.dp, border),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            content = content,
-        )
+        if (stripeColor != null) {
+            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .background(stripeColor),
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(contentPadding),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = content,
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier.padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                content = content,
+            )
+        }
     }
 }
 
@@ -236,7 +287,7 @@ fun PrimaryBtn(
             Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text = label, style = MaterialTheme.typography.labelLarge)
+        Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -268,7 +319,7 @@ fun SecondaryBtn(
             Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
         }
-        Text(text = label, style = MaterialTheme.typography.labelLarge)
+        Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -293,7 +344,7 @@ fun DangerBtn(
         ),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text(text = label, style = MaterialTheme.typography.labelLarge)
+        Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -317,7 +368,7 @@ fun QuietBtn(
             Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = color ?: c.accent)
             Spacer(Modifier.width(6.dp))
         }
-        Text(text = label, style = MaterialTheme.typography.labelLarge, color = color ?: c.accent)
+        Text(text = label, style = MaterialTheme.typography.labelLarge, color = color ?: c.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -332,7 +383,7 @@ fun FilterChipPill(
     val c = LocalLifeosColors.current
     Surface(
         modifier = modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = 42.dp)
             .clip(RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
             .testTag(testTag),
@@ -347,7 +398,9 @@ fun FilterChipPill(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                 color = if (selected) c.accent else c.sub,
+                maxLines = 1,
             )
         }
     }
@@ -362,9 +415,9 @@ fun StatusPill(
     val c = LocalLifeosColors.current
     val (bg, fg, border) = when (tone) {
         "accent" -> Triple(c.accentSoft, c.accent, c.accentDim)
-        "warn" -> Triple(c.surface2, c.warn, c.warnLine)
+        "warn" -> Triple(c.warnBg, c.warn, c.warnLine)
         "bad" -> Triple(c.badBg, c.badText, c.bad)
-        "info" -> Triple(c.surface2, c.info, c.line)
+        "info" -> Triple(c.infoBg, c.info, c.info.copy(alpha = 0.45f))
         else -> Triple(c.surface2, c.sub, c.line)
     }
     Surface(
@@ -378,6 +431,7 @@ fun StatusPill(
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             color = fg,
+            maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
@@ -429,7 +483,14 @@ fun ProgressBar(
     color: Color? = null,
 ) {
     val c = LocalLifeosColors.current
+    val reducedMotion = LocalReducedMotion.current
     val clamped = fraction.coerceIn(0f, 1f)
+    val animated by animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 420),
+        label = "progress_fill",
+    )
+    val shown = if (reducedMotion) clamped else animated
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -440,7 +501,7 @@ fun ProgressBar(
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .fillMaxWidth(clamped)
+                .fillMaxWidth(shown)
                 .clip(RoundedCornerShape(999.dp))
                 .background(color ?: c.accent),
         )
@@ -465,13 +526,13 @@ fun EmptyState(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(c.surface2)
-                    .border(1.dp, c.line, RoundedCornerShape(12.dp)),
+                    .background(c.accentSoft)
+                    .border(1.dp, c.accentDim.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(imageVector = icon, contentDescription = null, tint = c.accent)
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(text = title, style = MaterialTheme.typography.titleMedium, color = c.text)
                 Text(text = hint, style = MaterialTheme.typography.bodyMedium, color = c.muted)
             }
@@ -532,7 +593,7 @@ fun DatePickerField(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (value.isNotBlank()) {
-                        IconButton(onClick = { onChange("") }) {
+                        IconButton(onClick = { onChange("") }, modifier = Modifier.size(48.dp)) {
                             Icon(imageVector = Icons.Outlined.Clear, contentDescription = "Clear date", tint = c.muted)
                         }
                     }

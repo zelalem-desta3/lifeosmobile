@@ -1,12 +1,18 @@
 package com.example.lifeos.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -22,8 +28,11 @@ import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.MetricTile
+import com.example.lifeos.ui.components.ModuleIconBadge
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.ProgressBar
+import com.example.lifeos.ui.components.SectionHeader
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
@@ -45,38 +54,85 @@ fun AchievementsScreen(
     val dashboard = remember(goals, milestones, tasks, habits, habitLogs, focus, unlocked) {
         vm.evaluateAchievementsDashboard()
     }
+    val unlockedCount = dashboard.achievements.count { it.unlocked }
+    val rec = dashboard.personalRecords
 
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Achievements & XP", onBack = onBack) },
+        topBar = {
+            LifeosTopBar(
+                title = "Achievements & XP",
+                subtitle = "Level ${dashboard.level} · ${dashboard.totalXp} XP",
+                onBack = onBack,
+            )
+        },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosCard(accentBorder = c.accent, backgroundColor = c.focusBg, testTag = "achievements_header_card") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Eyebrow("LEVEL ${dashboard.level}")
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile(
+                    label = "Total XP",
+                    value = "${dashboard.totalXp}",
+                    deltaText = "Level ${dashboard.level}",
+                    deltaPositive = true,
+                    icon = Icons.Outlined.Bolt,
+                    accentColor = c.accent,
+                    modifier = Modifier.weight(1f),
+                )
+                MetricTile(
+                    label = "Best Streak",
+                    value = "${rec.longestHabitStreak}d",
+                    deltaText = "${rec.totalFocusMinutes}m focus",
+                    icon = Icons.Outlined.LocalFireDepartment,
+                    accentColor = c.warn,
+                    modifier = Modifier.weight(1f),
+                )
+                MetricTile(
+                    label = "Badges",
+                    value = "$unlockedCount/${dashboard.achievements.size}",
+                    icon = Icons.Outlined.WorkspacePremium,
+                    accentColor = c.info,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            LifeosCard(
+                accentBorder = c.accent,
+                backgroundColor = c.focusBg,
+                stripeColor = c.accent,
+                elevated = true,
+                testTag = "achievements_header_card",
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ModuleIconBadge(icon = Icons.Outlined.EmojiEvents)
+                    Column(Modifier.weight(1f)) {
+                        Eyebrow("LEVEL ${dashboard.level}")
+                        Text(
+                            "Next level: ${dashboard.xpInCurrentLevel} / ${dashboard.xpForNextLevel} XP",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = c.text,
+                        )
+                    }
                     StatusPill("${dashboard.totalXp} XP", "accent")
                 }
-                Text(
-                    "Progress to Level ${dashboard.level + 1}: ${dashboard.xpInCurrentLevel} / ${dashboard.xpForNextLevel} XP",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = c.text,
-                )
                 ProgressBar(fraction = dashboard.xpInCurrentLevel.toFloat() / dashboard.xpForNextLevel.coerceAtLeast(1).toFloat())
                 MutedText(dashboard.antiOverworkNote)
             }
 
             LifeosCard {
                 Eyebrow("PERSONAL RECORDS")
-                val rec = dashboard.personalRecords
                 Text("Longest Habit Streak: ${rec.longestHabitStreak} day(s)", style = MaterialTheme.typography.bodyMedium, color = c.text)
                 Text("Total Deep Focus: ${rec.totalFocusMinutes} min", style = MaterialTheme.typography.bodyMedium, color = c.text)
                 Text("Completed Goals: ${rec.completedGoalsCount} · Today's Score: ${rec.highestDailyScore}%", style = MaterialTheme.typography.bodyMedium, color = c.text)
                 Text("Grace Recoveries: ${rec.gracefulRecoveriesCount}", style = MaterialTheme.typography.bodyMedium, color = c.text)
             }
 
-            Eyebrow("WEEKLY & MONTHLY CHALLENGES")
+            SectionHeader(title = "Weekly & Monthly Challenges", subtitle = "${dashboard.challenges.size} active")
             dashboard.challenges.forEach { ch ->
-                LifeosCard(testTag = "challenge_${ch.id}") {
+                LifeosCard(stripeColor = if (ch.completed) c.accent else c.info, testTag = "challenge_${ch.id}") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         StatusPill(ch.timeframe, "info")
                         StatusPill(if (ch.completed) "Completed (+${ch.xpReward} XP)" else "${ch.current}/${ch.target}", if (ch.completed) "accent" else "neutral")
@@ -86,10 +142,14 @@ fun AchievementsScreen(
                 }
             }
 
-            Eyebrow("ACHIEVEMENT BADGES (${dashboard.achievements.count { it.unlocked }}/${dashboard.achievements.size})")
+            SectionHeader(
+                title = "Achievement Badges",
+                subtitle = "$unlockedCount of ${dashboard.achievements.size} unlocked",
+            )
             dashboard.achievements.forEach { ach ->
                 LifeosCard(
                     accentBorder = if (ach.unlocked) c.accent else c.line,
+                    stripeColor = if (ach.unlocked) c.accent else null,
                     testTag = "achievement_${ach.key}",
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

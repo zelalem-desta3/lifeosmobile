@@ -2,6 +2,7 @@ package com.example.lifeos.ui.screens
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,6 +54,7 @@ import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.MetricTile
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.ProgressBar
@@ -63,7 +65,9 @@ import com.example.lifeos.ui.components.SectionHeading
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.components.WeeklyTrendChart
 import com.example.lifeos.ui.navigation.Route
+import com.example.lifeos.ui.theme.JetBrainsMonoFamily
 import com.example.lifeos.ui.theme.LocalLifeosColors
+import com.example.lifeos.ui.theme.tabular
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -111,6 +115,9 @@ fun CommandCenterScreen(
     val layoutConfig by vm.commandCenterLayout.collectAsStateWithLifecycle()
     val workflows by vm.automationWorkflows.collectAsStateWithLifecycle()
     val emergencyKilled by vm.automationEmergencyDisabled.collectAsStateWithLifecycle()
+    val autonomyState by vm.autonomyState.collectAsStateWithLifecycle()
+    val executionOutcomes by vm.executionOutcomes.collectAsStateWithLifecycle()
+    val outcomeSummary = remember(executionOutcomes) { vm.summarizeOutcomeLearning() }
     var showCustomize by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { FocusTimerManager.syncFromDisk(context) }
@@ -183,7 +190,7 @@ fun CommandCenterScreen(
             )
         },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
             if (showCustomize) {
                 LifeosCard(accentBorder = c.accent, testTag = "cc_customize_panel") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -221,7 +228,7 @@ fun CommandCenterScreen(
             orderedVisibleWidgets.forEach { widgetId ->
                 when (widgetId) {
                     CommandCenterWidgetId.OS_HERO -> {
-                        LifeosCard(accentBorder = c.accentDim, testTag = "cc_widget_OS_HERO") {
+                        LifeosCard(accentBorder = c.accentDim, elevated = true, testTag = "cc_widget_OS_HERO") {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -235,11 +242,16 @@ fun CommandCenterScreen(
                                     }
                                     Text(
                                         text = "${activeGoals.size} goals · ${openTasks.size} open tasks · ${doneHabitIdsToday.size}/${dueHabitsToday.size} habits",
-                                        style = MaterialTheme.typography.titleMedium,
+                                        style = MaterialTheme.typography.titleMedium.tabular(),
                                         color = c.text,
                                     )
                                     MutedText("Exec ${dashboard.dailyExecutionPct}% today · Habit ${dashboard.habitConsistencyPct}% · Focus ${dashboard.actualFocusMinutes}m")
                                 }
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MetricTile("Execution", "${dashboard.dailyExecutionPct}%", accentColor = c.accent, modifier = Modifier.weight(1f))
+                                MetricTile("Consistency", "${dashboard.habitConsistencyPct}%", accentColor = c.info, modifier = Modifier.weight(1f))
+                                MetricTile("Focus", "${dashboard.actualFocusMinutes}m", accentColor = c.warn, modifier = Modifier.weight(1f))
                             }
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -259,6 +271,58 @@ fun CommandCenterScreen(
                                 QuietBtn("Sound Center", icon = Icons.Outlined.NotificationsActive, onClick = { onNavigate(Route.NotificationCenter) }, testTag = "cc_sound_center_btn")
                                 QuietBtn("Insights", onClick = { onNavigate(Route.Insights) }, testTag = "cc_insights_btn")
                                 QuietBtn("Workspaces", onClick = { onNavigate(Route.WorkspacesList) }, testTag = "cc_workspaces_btn")
+                            }
+                            LifeosCard(backgroundColor = c.surface2, testTag = "cc_autonomy_card") {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Eyebrow("AUTONOMY & OUTCOME LEARNING")
+                                        Text(autonomyState.level.label, style = MaterialTheme.typography.titleSmall, color = c.text)
+                                        MutedText(
+                                            if (outcomeSummary.totalOutcomes > 0) {
+                                                "Outcome calibration: ${outcomeSummary.avgAdherencePct}% adherence across ${outcomeSummary.totalOutcomes} logged actions"
+                                            } else {
+                                                "Complete tasks or workflows to calibrate personal outcome adherence."
+                                            },
+                                        )
+                                    }
+                                    StatusPill(
+                                        label = when {
+                                            autonomyState.emergencyStopped -> "STOPPED"
+                                            autonomyState.globalPaused -> "PAUSED"
+                                            else -> "L${autonomyState.level.levelIndex}"
+                                        },
+                                        tone = when {
+                                            autonomyState.emergencyStopped -> "bad"
+                                            autonomyState.globalPaused -> "warn"
+                                            else -> "accent"
+                                        },
+                                    )
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("Global Pause", style = MaterialTheme.typography.bodySmall, color = c.sub)
+                                    Switch(
+                                        checked = autonomyState.globalPaused,
+                                        onCheckedChange = { vm.setAutonomyGlobalPause(it) },
+                                        modifier = Modifier.testTag("cc_autonomy_pause_switch"),
+                                    )
+                                    Text("Emergency Stop", style = MaterialTheme.typography.bodySmall, color = c.badText)
+                                    Switch(
+                                        checked = autonomyState.emergencyStopped,
+                                        onCheckedChange = { stopped ->
+                                            vm.setAutonomyEmergencyStop(stopped)
+                                            scope.launch { vm.setAutomationEmergencyDisabled(stopped) }
+                                        },
+                                        modifier = Modifier.testTag("cc_autonomy_stop_switch"),
+                                    )
+                                }
                             }
                         }
                     }
@@ -283,7 +347,11 @@ fun CommandCenterScreen(
                     }
 
                     CommandCenterWidgetId.FOCUS_TIMER -> {
-                        LifeosCard(backgroundColor = c.surface2, testTag = "cc_widget_FOCUS_TIMER") {
+                        LifeosCard(
+                            backgroundColor = c.surface2,
+                            stripeColor = if (timerState.isRunning) c.accent else c.info,
+                            testTag = "cc_widget_FOCUS_TIMER",
+                        ) {
                             val hrs = timerState.remainingSeconds / 3600
                             val mins = (timerState.remainingSeconds % 3600) / 60
                             val secs = timerState.remainingSeconds % 60
@@ -292,7 +360,11 @@ fun CommandCenterScreen(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Eyebrow("FOCUS TIMER")
-                                    Text("$clock · ${timerState.intention.ifBlank { "${timerState.totalMinutes}m Deep Work" }}", style = MaterialTheme.typography.titleMedium, color = c.text)
+                                    Text(
+                                        text = "$clock · ${timerState.intention.ifBlank { "${timerState.totalMinutes}m Deep Work" }}",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMonoFamily).tabular(),
+                                        color = c.text,
+                                    )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     SecondaryBtn(
@@ -413,21 +485,64 @@ fun CommandCenterScreen(
 
                     CommandCenterWidgetId.SYSTEM_SCORECARDS -> {
                         Eyebrow("SYSTEM SCORECARDS")
-                        scorecards.forEach { card ->
-                            LifeosCard(
-                                onClick = { onNavigate(card.route) },
-                                modifier = Modifier.testTag(card.tag),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(text = card.title, style = MaterialTheme.typography.titleMedium, color = c.text)
-                                        MutedText(card.subtitle)
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val twoCol = maxWidth >= 600.dp
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (twoCol) {
+                                    scorecards.chunked(2).forEach { pair ->
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            pair.forEach { card ->
+                                                LifeosCard(
+                                                    onClick = { onNavigate(card.route) },
+                                                    stripeColor = when (card.tone) {
+                                                        "accent" -> c.accent
+                                                        "bad" -> c.bad
+                                                        "info" -> c.info
+                                                        else -> c.line
+                                                    },
+                                                    modifier = Modifier.weight(1f).testTag(card.tag),
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(text = card.title, style = MaterialTheme.typography.titleMedium, color = c.text)
+                                                            MutedText(card.subtitle)
+                                                        }
+                                                        StatusPill(label = card.metric, tone = card.tone)
+                                                    }
+                                                }
+                                            }
+                                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                        }
                                     }
-                                    StatusPill(label = card.metric, tone = card.tone)
+                                } else {
+                                    scorecards.forEach { card ->
+                                        LifeosCard(
+                                            onClick = { onNavigate(card.route) },
+                                            stripeColor = when (card.tone) {
+                                                "accent" -> c.accent
+                                                "bad" -> c.bad
+                                                "info" -> c.info
+                                                else -> c.line
+                                            },
+                                            modifier = Modifier.testTag(card.tag),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(text = card.title, style = MaterialTheme.typography.titleMedium, color = c.text)
+                                                    MutedText(card.subtitle)
+                                                }
+                                                StatusPill(label = card.metric, tone = card.tone)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

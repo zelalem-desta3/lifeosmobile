@@ -92,9 +92,14 @@ class LifeosMigrationAndDbTest {
             close()
         }
 
-        // 2. Open with Room v4 + MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4
+        // 2. Open with Room v5 + MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5
         val roomDb = Room.databaseBuilder(ctx, LifeosDatabase::class.java, dbName)
-            .addMigrations(LifeosDatabase.MIGRATION_1_2, LifeosDatabase.MIGRATION_2_3, LifeosDatabase.MIGRATION_3_4)
+            .addMigrations(
+                LifeosDatabase.MIGRATION_1_2,
+                LifeosDatabase.MIGRATION_2_3,
+                LifeosDatabase.MIGRATION_3_4,
+                LifeosDatabase.MIGRATION_4_5,
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -149,7 +154,12 @@ class LifeosMigrationAndDbTest {
         }
 
         val roomDb = Room.databaseBuilder(ctx, LifeosDatabase::class.java, dbName)
-            .addMigrations(LifeosDatabase.MIGRATION_1_2, LifeosDatabase.MIGRATION_2_3, LifeosDatabase.MIGRATION_3_4)
+            .addMigrations(
+                LifeosDatabase.MIGRATION_1_2,
+                LifeosDatabase.MIGRATION_2_3,
+                LifeosDatabase.MIGRATION_3_4,
+                LifeosDatabase.MIGRATION_4_5,
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -190,7 +200,7 @@ class LifeosMigrationAndDbTest {
 
         val diagUseCase = SystemDiagnosticsUseCase(repo)
         val dashboard = diagUseCase.runFullHealthCheck(probeRemote = false)
-        assertEquals(11, dashboard.checks.size)
+        assertEquals(12, dashboard.checks.size)
 
         val exported = diagUseCase.exportDiagnosticsJson(dashboard)
         assertFalse(exported.contains("AIzaSyTestSecretKey1234567890"))
@@ -215,5 +225,77 @@ class LifeosMigrationAndDbTest {
         assertEquals(45, state.totalMinutes)
         assertEquals("Deep Spec Writing", state.intention)
         FocusTimerManager.reset(ctx)
+    }
+
+    @Test
+    fun roomMigration4To5PreservesAiMemoriesAndAddsExecutionOutcomes(): Unit = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_v4_v5_${System.nanoTime()}.db"
+        ctx.deleteDatabase(dbName)
+
+        val v4Helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(ctx)
+                .name(dbName)
+                .callback(object : SupportSQLiteOpenHelper.Callback(4) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `records` (`id` TEXT NOT NULL, `collection` TEXT NOT NULL, `dataJson` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `deletedAt` INTEGER, `dirty` INTEGER NOT NULL, `syncedAt` INTEGER, `rev` TEXT, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_records_collection` ON `records` (`collection`)")
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_records_dirty` ON `records` (`dirty`)")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `meta` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `audit_logs` (`id` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `category` TEXT NOT NULL, `severity` TEXT NOT NULL, `message` TEXT NOT NULL, `details` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_audit_logs_createdAt` ON `audit_logs` (`createdAt`)")
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_audit_logs_category` ON `audit_logs` (`category`)")
+                        LifeosDatabase.MIGRATION_2_3.migrate(db)
+                        LifeosDatabase.MIGRATION_3_4.migrate(db)
+                    }
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+                })
+                .build(),
+        )
+        v4Helper.writableDatabase.apply {
+            execSQL(
+                """
+                INSERT INTO ai_memory (id, content, category, tags, sourceType, importance, privacySensitive, createdAt, updatedAt, deletedAt)
+                VALUES ('mem_v4_1', 'Prefer deep work 8am-11am', 'preference', 'focus', 'manual', 4, 0, 1000, 1000, NULL)
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val roomDb = Room.databaseBuilder(ctx, LifeosDatabase::class.java, dbName)
+            .addMigrations(
+                LifeosDatabase.MIGRATION_1_2,
+                LifeosDatabase.MIGRATION_2_3,
+                LifeosDatabase.MIGRATION_3_4,
+                LifeosDatabase.MIGRATION_4_5,
+            )
+            .allowMainThreadQueries()
+            .build()
+
+        val dao = roomDb.lifeosDao()
+        val mems = dao.listAiMemories()
+        assertEquals(1, mems.size)
+        assertEquals("PREFERENCE", mems.first().memoryTier)
+        assertEquals(0.85, mems.first().confidence, 0.01)
+
+        dao.insertExecutionOutcome(
+            com.example.lifeos.data.db.ExecutionOutcomeEntity(
+                id = "out_1",
+                sourceType = "task",
+                domain = "productivity",
+                actionTitle = "Complete Architecture Doc",
+                actualOutcome = "COMPLETED",
+                adherenceScore = 1.0,
+                createdAt = 2000L,
+            ),
+        )
+        assertEquals(1, dao.listExecutionOutcomes(10).size)
+
+        dao.wipeAllTables()
+        assertTrue(dao.listExecutionOutcomes(10).isEmpty())
+
+        roomDb.close()
+        ctx.deleteDatabase(dbName)
     }
 }

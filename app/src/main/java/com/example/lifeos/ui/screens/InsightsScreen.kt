@@ -42,6 +42,8 @@ import com.example.lifeos.domain.overallProgress
 import com.example.lifeos.domain.weeklyDigest
 import com.example.lifeos.domain.weeklyTrend
 import com.example.lifeos.ui.components.BurnUpChart
+import com.example.lifeos.ui.components.DonutBreakdownChart
+import com.example.lifeos.ui.components.DonutSlice
 import com.example.lifeos.ui.components.EmptyState
 import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
@@ -49,16 +51,19 @@ import com.example.lifeos.ui.components.HabitHeatmap
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.MetricTile
 import com.example.lifeos.ui.components.MultiSeriesMomentumChart
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.RadialScoreGauge
 import com.example.lifeos.ui.components.SecondaryBtn
+import com.example.lifeos.ui.components.SectionHeader
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.components.WeekdayBars
 import com.example.lifeos.ui.components.WeeklyTrendChart
 import com.example.lifeos.ui.navigation.Route
 import com.example.lifeos.ui.theme.LocalLifeosColors
+import com.example.lifeos.ui.theme.tabular
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -112,11 +117,22 @@ fun InsightsScreen(
     val trend = remember(tasks, habitLogs, checkins, now) { weeklyTrend(tasks, habitLogs, checkins, 8, now) }
     val bestHour = remember(tasks, habitLogs) { bestCompletionHour(tasks, habitLogs) }
 
+    val activitySlices = remember(tasks, habitLogs, focusSessions, checkins, wellbeingEntries) {
+        listOf(
+            DonutSlice("Tasks Done", tasks.count { it.status == "completed" }.toDouble(), c.accent),
+            DonutSlice("Habit Logs", habitLogs.size.toDouble(), c.info),
+            DonutSlice("Focus Sprints", focusSessions.size.toDouble(), c.warn),
+            DonutSlice("Goal Check-ins", checkins.size.toDouble(), c.chartPalette.getOrElse(3) { c.accentDim }),
+            DonutSlice("Wellbeing", wellbeingEntries.size.toDouble(), c.chartPalette.getOrElse(4) { c.bad }),
+        )
+    }
+    val totalActions = activitySlices.sumOf { it.value.toInt() }
+
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Insights & Analytics", onBack = onBack) },
+        topBar = { LifeosTopBar(title = "Insights & Analytics", subtitle = "Database-backed OS telemetry", onBack = onBack) },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -131,8 +147,8 @@ fun InsightsScreen(
                 }
             }
 
-            // Database-backed Operating Score & Period Analytics
-            LifeosCard(accentBorder = c.accent) {
+            // Database-backed Operating Score & Bento KPI Metrics
+            LifeosCard(accentBorder = c.accent, elevated = true) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -142,15 +158,18 @@ fun InsightsScreen(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Eyebrow("${timeframe.label.uppercase()} OPERATING ANALYTICS")
                         Text(dashboard.periodLabel, style = MaterialTheme.typography.titleMedium, color = c.text)
-                        MutedText("Daily Exec: ${dashboard.dailyExecutionPct}% · Completion: ${dashboard.completionRatePct}%")
-                        MutedText("Habits: ${dashboard.habitConsistencyPct}% · Goal Velocity: ${dashboard.goalVelocityPct}%")
+                        MutedText("Goal Velocity: ${dashboard.goalVelocityPct}% · Focus ${dashboard.actualFocusMinutes}m / ${dashboard.plannedMinutes}m plan")
                     }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricTile("Daily Exec", "${dashboard.dailyExecutionPct}%", accentColor = c.accent, modifier = Modifier.weight(1f))
+                    MetricTile("Completion", "${dashboard.completionRatePct}%", accentColor = c.info, modifier = Modifier.weight(1f))
+                    MetricTile("Habits", "${dashboard.habitConsistencyPct}%", accentColor = c.warn, modifier = Modifier.weight(1f))
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    StatusPill("Focus ${dashboard.actualFocusMinutes}m / ${dashboard.plannedMinutes}m plan", "info")
                     StatusPill("${dashboard.completedTasksInPeriod} done", "accent")
                     StatusPill("${dashboard.overdueTasksCount} overdue", if (dashboard.overdueTasksCount > 0) "bad" else "neutral")
                     val deltaSign = if (dashboard.productivityDeltaPct >= 0) "+" else ""
@@ -163,6 +182,17 @@ fun InsightsScreen(
                 if (!dashboard.hasSufficientData) {
                     MutedText("Not enough historical data yet. Complete tasks, habits, or focus sprints to populate trends.")
                 }
+            }
+
+            // Activity Distribution Donut
+            LifeosCard {
+                Eyebrow("ACTIVITY MIX ACROSS MODULES")
+                DonutBreakdownChart(
+                    slices = activitySlices,
+                    centerTitle = "Actions",
+                    centerValue = "$totalActions",
+                    testTag = "insights_donut_chart",
+                )
             }
 
             LifeosCard(accentBorder = c.accentDim) {
@@ -201,7 +231,7 @@ fun InsightsScreen(
                     RadialScoreGauge(percent = summary.actualPct, label = "Avg Pace", size = 104.dp)
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Eyebrow("PORTFOLIO PACE")
-                        Text("${summary.actualPct}% actual vs ${summary.expectedPct}% expected", style = MaterialTheme.typography.titleMedium, color = c.text)
+                        Text("${summary.actualPct}% actual vs ${summary.expectedPct}% expected", style = MaterialTheme.typography.titleMedium.tabular(), color = c.text)
                         MutedText("${summary.measured}/${summary.goals} active goals measured")
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             StatusPill("${summary.ahead} ahead", "accent")
@@ -217,7 +247,7 @@ fun InsightsScreen(
                 MultiSeriesMomentumChart(points = momentum)
             }
 
-            Eyebrow("GOAL BURN-UP & FORECASTS")
+            SectionHeader("Goal burn-up & forecasts", subtitle = "${burns.size} active goal${if (burns.size == 1) "" else "s"}")
             if (burns.isEmpty()) {
                 EmptyState("No active goals", "Create an active goal with a target date to view burn-up trajectories.")
             } else {
@@ -298,4 +328,3 @@ fun InsightsScreen(
         }
     }
 }
-

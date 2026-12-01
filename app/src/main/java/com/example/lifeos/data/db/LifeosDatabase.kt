@@ -23,8 +23,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AiMemoryEntity::class,
         AiUsageLogEntity::class,
         UniversalToolExecutionEntity::class,
+        ExecutionOutcomeEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class LifeosDatabase : RoomDatabase() {
@@ -294,6 +295,38 @@ abstract class LifeosDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `ai_memory` ADD COLUMN `memoryTier` TEXT NOT NULL DEFAULT 'PREFERENCE'")
+                db.execSQL("ALTER TABLE `ai_memory` ADD COLUMN `confidence` REAL NOT NULL DEFAULT 0.85")
+                db.execSQL("ALTER TABLE `ai_memory` ADD COLUMN `sourceRef` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `ai_memory` ADD COLUMN `expiresAt` INTEGER")
+                db.execSQL("ALTER TABLE `ai_memory` ADD COLUMN `consolidatedFromIds` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_memory_memoryTier` ON `ai_memory` (`memoryTier`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `execution_outcomes` (
+                        `id` TEXT NOT NULL,
+                        `planId` TEXT NOT NULL,
+                        `sourceType` TEXT NOT NULL,
+                        `domain` TEXT NOT NULL,
+                        `actionTitle` TEXT NOT NULL,
+                        `predictedSuccessProb` REAL NOT NULL,
+                        `actualOutcome` TEXT NOT NULL,
+                        `deltaMinutes` INTEGER NOT NULL,
+                        `adherenceScore` REAL NOT NULL,
+                        `reflectionNote` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_execution_outcomes_domain` ON `execution_outcomes` (`domain`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_execution_outcomes_createdAt` ON `execution_outcomes` (`createdAt`)")
+            }
+        }
+
         fun getInstance(context: Context): LifeosDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -301,7 +334,7 @@ abstract class LifeosDatabase : RoomDatabase() {
                     LifeosDatabase::class.java,
                     "lifeos.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

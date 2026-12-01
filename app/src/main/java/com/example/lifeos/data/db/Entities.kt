@@ -215,6 +215,7 @@ data class SystemDiagnosticEntity(
     indices = [
         Index(value = ["category"]),
         Index(value = ["createdAt"]),
+        Index(value = ["memoryTier"]),
     ],
 )
 data class AiMemoryEntity(
@@ -228,6 +229,32 @@ data class AiMemoryEntity(
     val createdAt: Long,
     val updatedAt: Long,
     val deletedAt: Long? = null,
+    val memoryTier: String = "PREFERENCE", // SHORT_TERM | LONG_TERM | EPISODIC | SEMANTIC | PREFERENCE
+    val confidence: Double = 0.85,
+    val sourceRef: String = "",
+    val expiresAt: Long? = null,
+    val consolidatedFromIds: String = "",
+)
+
+@Entity(
+    tableName = "execution_outcomes",
+    indices = [
+        Index(value = ["domain"]),
+        Index(value = ["createdAt"]),
+    ],
+)
+data class ExecutionOutcomeEntity(
+    @PrimaryKey val id: String,
+    val planId: String = "",
+    val sourceType: String, // task | focus | habit | proposal | agent_plan | autonomy_workflow
+    val domain: String, // productivity | finance | career | learning | habit | strategy
+    val actionTitle: String,
+    val predictedSuccessProb: Double = 0.75,
+    val actualOutcome: String, // COMPLETED | PARTIAL | MISSED | DELAYED | CANCELLED
+    val deltaMinutes: Int = 0,
+    val adherenceScore: Double = 1.0, // 0.0..1.0
+    val reflectionNote: String = "",
+    val createdAt: Long,
 )
 
 @Entity(

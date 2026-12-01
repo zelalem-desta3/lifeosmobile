@@ -8,7 +8,9 @@ import com.example.lifeos.data.db.LifeosReliability
 import com.example.lifeos.data.repository.LifeosRepository
 import com.example.lifeos.domain.HealthCheckItem
 import com.example.lifeos.domain.HealthCheckStatus
+import com.example.lifeos.domain.PerformanceTelemetry
 import com.example.lifeos.domain.Reminder
+import com.example.lifeos.domain.SelfImprovementRecommendation
 import com.example.lifeos.domain.SystemHealthDashboard
 import com.example.lifeos.domain.diagnostics.CrashDiagnosticsRecorder
 import com.example.lifeos.notifications.ReminderReceiver
@@ -54,7 +56,7 @@ class SystemDiagnosticsUseCase(private val repo: LifeosRepository) {
             title = "Room Database & Integrity",
             category = "DATABASE",
             status = if (dbOpen && integrity.healthy) HealthCheckStatus.HEALTHY else if (dbOpen) HealthCheckStatus.DEGRADED else HealthCheckStatus.FAILING,
-            detail = "v4 open=$dbOpen · ${integrity.activeRecords} active · ${integrity.corruptJsonCount} corrupt · ${integrity.orphanTasksCount + integrity.orphanMilestonesCount} orphan refs",
+            detail = "v5 open=$dbOpen · ${integrity.activeRecords} active · ${integrity.corruptJsonCount} corrupt · ${integrity.orphanTasksCount + integrity.orphanMilestonesCount} orphan refs",
             recoveryActionLabel = if (!integrity.healthy) "Verify & Clean" else null,
         )
 
@@ -62,10 +64,10 @@ class SystemDiagnosticsUseCase(private val repo: LifeosRepository) {
         val migrationAudits = repo.dao.listRecentAuditLogs(60).count { it.category == "migration" }
         checks += HealthCheckItem(
             id = "db_migration",
-            title = "Schema & Migrations (v1→v2→v3→v4)",
+            title = "Schema & Migrations (v1→v2→v3→v4→v5)",
             category = "DATABASE",
             status = HealthCheckStatus.HEALTHY,
-            detail = "Room schema v4 verified ($migrationAudits migration audit entries).",
+            detail = "Room schema v5 verified ($migrationAudits migration audit entries).",
         )
 
         // 3. Background workers status
@@ -205,6 +207,17 @@ class SystemDiagnosticsUseCase(private val repo: LifeosRepository) {
             recoveryActionLabel = if (lastCrash != null || unresolved > 0) "Acknowledge & Clear" else null,
         )
 
+        // 12. Performance Telemetry & Self-Improvement Watch
+        val telemetry = collectPerformanceTelemetry(integrity.activeRecords, dirty, execs)
+        val hasDegradedRec = telemetry.recommendations.any { it.severity != HealthCheckStatus.HEALTHY }
+        checks += HealthCheckItem(
+            id = "perf_telemetry",
+            title = "Performance Telemetry & Tuning",
+            category = "SYSTEM",
+            status = if (telemetry.automationFailureRatePct >= 30 || telemetry.slowAiCallsCount >= 5) HealthCheckStatus.DEGRADED else if (hasDegradedRec) HealthCheckStatus.DEGRADED else HealthCheckStatus.HEALTHY,
+            detail = "AI avg ${telemetry.avgAiLatencyMs}ms (${telemetry.slowAiCallsCount} slow) · Auto fail ${telemetry.automationFailureRatePct}% · ${telemetry.recommendations.size} insight(s)",
+        )
+
         val overall = when {
             checks.any { it.status == HealthCheckStatus.FAILING } -> HealthCheckStatus.FAILING
             checks.any { it.status == HealthCheckStatus.DEGRADED } -> HealthCheckStatus.DEGRADED
@@ -216,6 +229,76 @@ class SystemDiagnosticsUseCase(private val repo: LifeosRepository) {
             checkedAt = now,
             lastCrashSummary = lastCrash,
             unresolvedErrorCount = unresolved,
+        )
+    }
+
+    suspend fun collectPerformanceTelemetry(
+        activeRecordsCount: Int? = null,
+        dirtyBacklog: Int? = null,
+        recentExecs: List<com.example.lifeos.data.db.AutomationExecutionEntity>? = null,
+    ): PerformanceTelemetry = withContext(Dispatchers.IO) {
+        val aiLogs = repo.listAiUsageLogs(50)
+        val avgLat = if (aiLogs.isEmpty()) 0L else aiLogs.map { it.latencyMs }.average().toLong()
+        val slowAi = aiLogs.count { it.latencyMs > 3_000L || !it.success }
+        val execs = recentExecs ?: repo.dao.listAutomationExecutions(100)
+        val failPct = if (execs.isEmpty()) 0 else (execs.count { it.status == "FAILED" } * 100) / execs.size
+        val dirty = dirtyBacklog ?: repo.dao.dirtyCount()
+        val activeRecs = activeRecordsCount ?: LifeosReliability.checkDatabaseIntegrity(repo.dao).activeRecords
+
+        val recs = buildList {
+            if (slowAi >= 3) {
+                add(
+                    SelfImprovementRecommendation(
+                        id = "rec_ai_latency",
+                        subsystem = "AI Platform",
+                        finding = "$slowAi recent AI provider call(s) exceeded 3000ms or failed (avg ${avgLat}ms).",
+                        recommendedAction = "Enable local offline fallback priority or lower maxTokens in AI Settings.",
+                        severity = HealthCheckStatus.DEGRADED,
+                    ),
+                )
+            }
+            if (failPct >= 20) {
+                add(
+                    SelfImprovementRecommendation(
+                        id = "rec_auto_fail",
+                        subsystem = "Automation",
+                        finding = "Automation failure rate reached $failPct% across ${execs.size} runs.",
+                        recommendedAction = "Review failing workflows in Automation Studio or switch Autonomy Level to L1 Assist.",
+                        severity = HealthCheckStatus.FAILING,
+                    ),
+                )
+            }
+            if (dirty > 200) {
+                add(
+                    SelfImprovementRecommendation(
+                        id = "rec_sync_lag",
+                        subsystem = "Sync Queue",
+                        finding = "$dirty unsynchronized local records pending.",
+                        recommendedAction = "Trigger Sync Now or export an encrypted backup snapshot.",
+                        severity = HealthCheckStatus.DEGRADED,
+                    ),
+                )
+            }
+            if (isEmpty()) {
+                add(
+                    SelfImprovementRecommendation(
+                        id = "rec_healthy",
+                        subsystem = "System",
+                        finding = "All measured latency, automation, and database telemetry metrics are nominal.",
+                        recommendedAction = "No policy tuning required.",
+                        severity = HealthCheckStatus.HEALTHY,
+                    ),
+                )
+            }
+        }
+
+        PerformanceTelemetry(
+            avgAiLatencyMs = avgLat,
+            slowAiCallsCount = slowAi,
+            automationFailureRatePct = failPct,
+            dirtySyncBacklog = dirty,
+            activeRecordsCount = activeRecs,
+            recommendations = recs,
         )
     }
 

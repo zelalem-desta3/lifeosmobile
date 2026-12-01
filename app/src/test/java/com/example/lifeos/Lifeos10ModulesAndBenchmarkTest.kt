@@ -21,6 +21,7 @@ import com.example.lifeos.domain.Habit
 import com.example.lifeos.domain.HabitLog
 import com.example.lifeos.domain.LearningRoadmap
 import com.example.lifeos.domain.PredictionBasisType
+import com.example.lifeos.domain.PredictionDomain
 import com.example.lifeos.domain.SkillItem
 import com.example.lifeos.domain.TaskItem
 import com.example.lifeos.domain.automation.AutomationEvaluator
@@ -133,7 +134,7 @@ class Lifeos10ModulesAndBenchmarkTest {
             habits = habits, habitLogs = logs, focusSessions = focus, financeEntries = emptyList(),
             wellbeingEntries = emptyList(), nowMillis = now,
         )
-        assertEquals(8, predReport.predictions.size)
+        assertEquals(PredictionDomain.entries.size, predReport.predictions.size)
         assertTrue(predReport.predictions.all { it.basisType == PredictionBasisType.MODEL_ESTIMATE && it.uncertaintyMarginPct in 5..35 })
 
         val perfWeekly = PredictiveEngine.generatePerformanceReport(
@@ -242,7 +243,7 @@ class Lifeos10ModulesAndBenchmarkTest {
             financeEntries = emptyList(), wellbeingEntries = emptyList(),
         )
         val predMs = (System.nanoTime() - startPredNs) / 1_000_000.0
-        assertEquals(8, pred.predictions.size)
+        assertEquals(PredictionDomain.entries.size, pred.predictions.size)
 
         val memAfterKb = (rt.totalMemory() - rt.freeMemory()) / 1024L
         val memDeltaKb = memAfterKb - memBeforeKb

@@ -46,12 +46,14 @@ import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
+import com.example.lifeos.ui.components.LifeosSearchBar
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.ProgressBar
 import com.example.lifeos.ui.components.SecondaryBtn
+import com.example.lifeos.ui.components.SectionHeader
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.navigation.Route
 import com.example.lifeos.ui.theme.LocalLifeosColors
@@ -92,14 +94,19 @@ fun QuestionnairesListScreen(
 
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Questionnaires", onBack = onBack) },
+        topBar = {
+            LifeosTopBar(
+                title = "Questionnaires",
+                subtitle = "${templates.size} domain assessments · ${runs.size} saved",
+                onBack = onBack,
+            )
+        },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosTextField(
-                value = search,
-                onValueChange = { search = it },
-                label = "Search 22 domain questionnaires",
-                placeholder = "e.g. Career, Sleep, Finance, Burnout",
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            LifeosSearchBar(
+                query = search,
+                onQueryChange = { search = it },
+                placeholder = "Search 22 assessments (Career, Sleep, Finance…)",
                 testTag = "q_search_input",
             )
             Row(
@@ -112,11 +119,12 @@ fun QuestionnairesListScreen(
             }
 
             if (runs.isNotEmpty()) {
-                Eyebrow("RECENT SUBMISSIONS & DRAFTS (${runs.size})")
+                SectionHeader(title = "Recent Submissions & Drafts", subtitle = "${runs.size} total")
                 runs.sortedByDescending { it.updatedAt }.take(5).forEach { run ->
                     val tpl = templates.firstOrNull { it.familyId == run.familyId }
                     LifeosCard(
                         onClick = { onNavigate(Route.QuestionnaireWizard(run.familyId, run.goalId)) },
+                        stripeColor = if (run.status == "completed") c.accent else c.warn,
                         testTag = "q_run_${run.id}",
                     ) {
                         Row(
@@ -156,7 +164,7 @@ fun QuestionnairesListScreen(
                 }
             }
 
-            Eyebrow("TEMPLATES (${filtered.size})")
+            SectionHeader(title = "Templates", subtitle = "${filtered.size} matching")
             if (filtered.isEmpty()) {
                 EmptyState("No matching templates", "Try clearing your search or category filter.", Icons.Outlined.Assignment)
             } else {
@@ -164,6 +172,7 @@ fun QuestionnairesListScreen(
                     val activeDraft = runs.firstOrNull { it.familyId == tpl.familyId && it.status == "draft" }
                     LifeosCard(
                         onClick = { onNavigate(Route.QuestionnaireWizard(tpl.familyId, null)) },
+                        stripeColor = if (activeDraft != null) c.warn else c.info,
                         testTag = "q_tpl_${tpl.familyId}",
                     ) {
                         Row(
@@ -252,9 +261,15 @@ fun QuestionnaireWizardScreen(
 
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = tpl.name, onBack = onBack) },
+        topBar = {
+            LifeosTopBar(
+                title = tpl.name,
+                subtitle = "${tpl.category} · ${prog.percent}% complete",
+                onBack = onBack,
+            )
+        },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
             LifeosCard(accentBorder = c.accentDim) {
                 Eyebrow("${tpl.category} · ${prog.percent}% COMPLETE")
                 ProgressBar(fraction = prog.percent / 100f)

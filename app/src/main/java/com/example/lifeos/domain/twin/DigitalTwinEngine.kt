@@ -45,6 +45,8 @@ object DigitalTwinEngine {
         } else 65.0
         val completedLast7 = tasks.count { it.status == "completed" && (it.completedAt ?: 0L) >= nowMillis - 7 * 86_400_000L }
         val gapHours = skills.sumOf { max(0, it.targetLevel - it.currentLevel) * 20 }.toDouble().takeIf { it > 0 } ?: 100.0
+        val income = max(fin.totalIncome, 1500.0)
+        val fixedExp = max(fin.totalExpenses * 0.7, 900.0)
         return TwinAssumptions(
             dailyDeepWorkHours = (dailyDeep * 10).roundToInt() / 10.0,
             dailyAdminHours = 1.5,
@@ -59,6 +61,11 @@ object DigitalTwinEngine {
             careerSalaryDeltaPct = 0.0,
             careerTransitionMonths = 12,
             horizonDays = 90,
+            monthlyIncome = income.roundToInt().toDouble(),
+            monthlyFixedExpenses = fixedExp.roundToInt().toDouble(),
+            debtBalance = 0.0,
+            debtAprPct = 6.5,
+            goalPriorityWeight = 1.0,
         )
     }
 
@@ -231,6 +238,97 @@ object DigitalTwinEngine {
                 )
             }
         }
+    }
+
+    fun simulateScenarioPack(
+        domain: TwinScenarioDomain,
+        baseline: TwinAssumptions,
+        userDefined: TwinAssumptions,
+        activeGoalsCount: Int,
+        openTasksCount: Int,
+    ): com.example.lifeos.domain.TwinScenarioPack {
+        val conservative = baseline.copy(
+            dailyDeepWorkHours = max(1.0, baseline.dailyDeepWorkHours * 0.85),
+            monthlyContribution = max(50.0, baseline.monthlyContribution * 0.75),
+            learningHoursPerWeek = max(1.0, baseline.learningHoursPerWeek * 0.8),
+            habitAdherencePct = max(45.0, baseline.habitAdherencePct - 10.0),
+            weeklyTasksCapacity = max(5, (baseline.weeklyTasksCapacity * 0.8).roundToInt()),
+        )
+        val expected = baseline.copy(
+            dailyDeepWorkHours = baseline.dailyDeepWorkHours * 1.1,
+            monthlyContribution = baseline.monthlyContribution * 1.15,
+            learningHoursPerWeek = baseline.learningHoursPerWeek * 1.15,
+            habitAdherencePct = min(92.0, baseline.habitAdherencePct + 5.0),
+            weeklyTasksCapacity = (baseline.weeklyTasksCapacity * 1.1).roundToInt(),
+        )
+        val ambitious = baseline.copy(
+            dailyDeepWorkHours = min(7.0, baseline.dailyDeepWorkHours * 1.45),
+            monthlyContribution = baseline.monthlyContribution * 1.5,
+            learningHoursPerWeek = min(20.0, baseline.learningHoursPerWeek * 1.6),
+            habitAdherencePct = min(98.0, baseline.habitAdherencePct + 12.0),
+            weeklyTasksCapacity = min(35, (baseline.weeklyTasksCapacity * 1.35).roundToInt()),
+        )
+
+        val pairs = listOf(
+            com.example.lifeos.domain.TwinScenarioTier.CONSERVATIVE to conservative,
+            com.example.lifeos.domain.TwinScenarioTier.EXPECTED to expected,
+            com.example.lifeos.domain.TwinScenarioTier.AMBITIOUS to ambitious,
+            com.example.lifeos.domain.TwinScenarioTier.USER_DEFINED to userDefined,
+        )
+        val tiers = pairs.map { (tier, assumptions) ->
+            val sim = simulate(domain, baseline, assumptions, activeGoalsCount, openTasksCount)
+            val headline = sim.comparisons.firstOrNull()?.let { "${it.metricName}: ${it.alternativeValue}" } ?: sim.summary
+            val riskSummary = sim.risks.firstOrNull() ?: "Balanced trajectory"
+            com.example.lifeos.domain.TwinScenarioTierResult(
+                tier = tier,
+                headlineMetric = headline,
+                riskSummary = riskSummary,
+                result = sim,
+            )
+        }
+
+        val netCash = userDefined.monthlyIncome - userDefined.monthlyFixedExpenses
+        val monthlyDebtPay = max(50.0, max(netCash * 0.35, userDefined.monthlyContribution * 0.5))
+        val debtMonths = estimatePayoffMonths(userDefined.debtBalance, userDefined.debtAprPct, monthlyDebtPay)
+
+        val sensitivity = listOf(
+            com.example.lifeos.domain.TwinSensitivityItem(
+                parameter = "Daily Deep Work (${fmt1(userDefined.dailyDeepWorkHours)}h/d)",
+                impactScore = (userDefined.dailyDeepWorkHours / 6.0).coerceIn(0.1, 1.0),
+                directionNote = "High leverage on Goal Completion & Learning speed; >5h without sleep recovery raises burnout risk.",
+            ),
+            com.example.lifeos.domain.TwinSensitivityItem(
+                parameter = "Net Monthly Surplus ($${netCash.roundToInt()}/mo)",
+                impactScore = (max(0.0, netCash) / max(500.0, userDefined.monthlyIncome)).coerceIn(0.1, 1.0),
+                directionNote = "Directly drives savings compounding and reduces debt payoff timeline to $debtMonths month(s).",
+            ),
+            com.example.lifeos.domain.TwinSensitivityItem(
+                parameter = "Sleep Recovery (${fmt1(userDefined.sleepHours)}h/nt)",
+                impactScore = ((userDefined.sleepHours - 5.0) / 4.0).coerceIn(0.1, 1.0),
+                directionNote = "Controls burnout multiplier across all multi-week projections.",
+            ),
+        ).sortedByDescending { it.impactScore }
+
+        return com.example.lifeos.domain.TwinScenarioPack(
+            domain = domain,
+            tiers = tiers,
+            sensitivityDrivers = sensitivity,
+            netMonthlyCashFlow = netCash,
+            projectedDebtPayoffMonths = debtMonths,
+        )
+    }
+
+    private fun estimatePayoffMonths(balance: Double, aprPct: Double, payment: Double): Int {
+        if (balance <= 0.0) return 0
+        var rem = balance
+        val rate = (aprPct / 100.0) / 12.0
+        var m = 0
+        while (rem > 0.5 && m < 360) {
+            rem = rem * (1.0 + rate) - payment
+            m++
+            if (m == 1 && rem >= balance) return 360
+        }
+        return m
     }
 
     private fun burnoutIndex(a: TwinAssumptions): Int {

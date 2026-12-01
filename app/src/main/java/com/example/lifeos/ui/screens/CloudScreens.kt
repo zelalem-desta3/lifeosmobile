@@ -3,6 +3,7 @@ package com.example.lifeos.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Refresh
@@ -24,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -39,6 +42,7 @@ import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.ModuleIconBadge
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.SecondaryBtn
@@ -82,12 +86,33 @@ fun AccountScreen(
 
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Cloud Account", onBack = onBack) },
+        topBar = {
+            LifeosTopBar(
+                title = "Cloud Account",
+                subtitle = if (sessionEmail.isNotBlank()) "Signed in as $sessionEmail" else "Optional self-hosted sync",
+                onBack = onBack,
+            )
+        },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosCard(accentBorder = c.accentDim) {
-                Eyebrow("SERVER ENDPOINT")
-                Text(serverUrl, style = MaterialTheme.typography.bodyMedium, color = c.text)
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            LifeosCard(
+                accentBorder = c.accentDim,
+                stripeColor = if (sessionEmail.isNotBlank()) c.accent else c.info,
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ModuleIconBadge(
+                        icon = if (sessionEmail.isNotBlank()) Icons.Outlined.CloudDone else Icons.Outlined.AccountCircle,
+                        tint = if (sessionEmail.isNotBlank()) c.accent else c.info,
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Eyebrow("SERVER ENDPOINT")
+                        Text(serverUrl, style = MaterialTheme.typography.bodyMedium, color = c.text)
+                    }
+                }
                 if (sessionEmail.isNotBlank()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Signed in: $sessionEmail", style = MaterialTheme.typography.titleMedium, color = c.accent)
@@ -227,9 +252,15 @@ fun ServerEndpointScreen(
 
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = title, onBack = onBack) },
+        topBar = {
+            LifeosTopBar(
+                title = title,
+                subtitle = if (sessionEmail.isNotBlank()) endpointPath else "Offline — sign in to sync",
+                onBack = onBack,
+            )
+        },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
             if (sessionEmail.isBlank()) {
                 EmptyState(
                     title = "Cloud sign-in required",

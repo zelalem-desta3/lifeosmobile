@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.MaterialTheme
@@ -52,8 +53,10 @@ import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.ModuleIconBadge
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.SecondaryBtn
+import com.example.lifeos.ui.components.SectionHeader
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
@@ -103,14 +106,38 @@ fun NotificationCenterScreen(
         }
     }
 
+    val enabledCats = NotificationCategory.entries.count { audioPrefs.configFor(it).enabled }
+
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Notification & Sound Center", onBack = onBack) },
+        topBar = {
+            LifeosTopBar(
+                title = "Notification & Sound Center",
+                subtitle = "$enabledCats/${NotificationCategory.entries.size} channels active · Snooze ${audioPrefs.snoozeMinutes}m",
+                onBack = onBack,
+            )
+        },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
             // OS Channel & Reliability Guidance
-            LifeosCard(accentBorder = if (hasNotifPerm && ignoringBattery) c.accentDim else c.warnLine) {
-                Eyebrow("ANDROID SYSTEM PERMISSIONS & CHANNELS")
+            LifeosCard(
+                accentBorder = if (hasNotifPerm && ignoringBattery) c.accentDim else c.warnLine,
+                stripeColor = if (hasNotifPerm && ignoringBattery) c.accent else c.warn,
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ModuleIconBadge(
+                        icon = Icons.Outlined.NotificationsActive,
+                        tint = if (hasNotifPerm) c.accent else c.warn,
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Eyebrow("ANDROID SYSTEM PERMISSIONS & CHANNELS")
+                        Text("Alert Delivery & OS Reliability", style = MaterialTheme.typography.titleSmall, color = c.text)
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -228,11 +255,15 @@ fun NotificationCenterScreen(
             }
 
             // All 7 Individual Category Controllers
-            Eyebrow("ALL 7 NOTIFICATION CATEGORIES")
+            SectionHeader(
+                title = "Notification Categories",
+                subtitle = "$enabledCats of ${NotificationCategory.entries.size} enabled",
+            )
             NotificationCategory.entries.forEach { cat ->
                 val cfg = audioPrefs.configFor(cat)
                 LifeosCard(
                     accentBorder = if (cfg.enabled) c.line else c.bad,
+                    stripeColor = if (cfg.enabled) c.accent else c.bad,
                     testTag = "nc_cat_${cat.key}",
                 ) {
                     Row(

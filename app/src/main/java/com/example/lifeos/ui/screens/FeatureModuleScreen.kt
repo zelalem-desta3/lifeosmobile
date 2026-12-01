@@ -12,12 +12,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Timeline
+import androidx.compose.material.icons.outlined.FolderCopy
+import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.SelfImprovement
+import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,20 +43,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lifeos.domain.FeatureCatalog
 import com.example.lifeos.domain.FeatureRecord
 import com.example.lifeos.domain.SubTaskItem
-import com.example.lifeos.domain.summarizeFinance
-import com.example.lifeos.domain.summarizeWellbeing
 import com.example.lifeos.domain.todayDateKey
-import com.example.lifeos.ui.components.CategoryBreakdownBars
 import com.example.lifeos.ui.components.DangerBtn
 import com.example.lifeos.ui.components.EmptyState
 import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
+import com.example.lifeos.ui.components.LifeosSearchBar
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.ModuleIconBadge
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
+import com.example.lifeos.ui.components.ProgressBar
 import com.example.lifeos.ui.components.QuietBtn
 import com.example.lifeos.ui.components.SecondaryBtn
 import com.example.lifeos.ui.components.StatusPill
@@ -61,8 +65,6 @@ import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
 import kotlinx.coroutines.launch
 import java.util.UUID
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 @Composable
 fun FeatureModuleScreen(
@@ -94,8 +96,17 @@ fun FeatureModuleScreen(
     val fieldValues = remember(spec) { mutableStateMapOf<String, String>() }
     var formError by remember { mutableStateOf<String?>(null) }
     var filterStatus by remember { mutableStateOf("All") }
+    var searchQuery by remember(spec) { mutableStateOf("") }
+    var selectedTag by remember(spec) { mutableStateOf<String?>(null) }
     var newSubtaskDraft by remember { mutableStateOf("") }
     var activeProjectForSubtask by remember { mutableStateOf<String?>(null) }
+
+    val availableTags = remember(records, featureId) {
+        if (featureId != "knowledge") emptyList()
+        else records.flatMap { rec ->
+            (rec.fields["tags"] ?: "").split(",", " ").map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() }
+        }.distinct().sorted().take(12)
+    }
 
     fun openNew() {
         editingId = null
@@ -114,11 +125,21 @@ fun FeatureModuleScreen(
         showForm = true
     }
 
+    val headerIcon = when (featureId) {
+        "finance" -> Icons.Outlined.AccountBalanceWallet
+        "wellbeing" -> Icons.Outlined.SelfImprovement
+        "projects" -> Icons.Outlined.FolderCopy
+        "knowledge" -> Icons.Outlined.Psychology
+        "skills" -> Icons.Outlined.WorkOutline
+        else -> Icons.Outlined.AutoAwesome
+    }
+
     Scaffold(
         containerColor = c.bg,
         topBar = {
             LifeosTopBar(
                 title = spec.title,
+                subtitle = "${records.size} record${if (records.size == 1) "" else "s"}",
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = { if (showForm) showForm = false else openNew() }, modifier = Modifier.testTag("module_add_btn")) {
@@ -128,10 +149,19 @@ fun FeatureModuleScreen(
             )
         },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosCard {
-                Eyebrow(spec.eyebrow)
-                MutedText(spec.description)
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            LifeosCard(stripeColor = c.accent) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ModuleIconBadge(icon = headerIcon)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Eyebrow(spec.eyebrow)
+                        MutedText(spec.description)
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryBtn(
                         label = if (showForm) "Close editor" else "New entry",
@@ -141,65 +171,46 @@ fun FeatureModuleScreen(
                 }
             }
 
-            // Live Intelligence Aggregations for Finance & Life Balance
-            if (featureId == "finance" && records.isNotEmpty()) {
-                val fin = remember(records) { summarizeFinance(records) }
-                LifeosCard(accentBorder = c.accentDim) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Eyebrow("LIVE CASH FLOW (${fin.currency})")
-                        StatusPill("${fin.savingsRatePct}% savings rate", if (fin.netCashFlow >= 0) "accent" else "bad")
-                    }
-                    Text(
-                        text = "Income: ${fin.totalIncome.roundToInt()} · Expenses: ${fin.totalExpenses.roundToInt()} · Net: ${fin.netCashFlow.roundToInt()}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = c.text,
-                    )
-                    if (fin.topExpenseCategories.isNotEmpty()) {
-                        CategoryBreakdownBars(
-                            items = fin.topExpenseCategories.map { it.category to it.amount },
-                            valueFormatter = { "${it.roundToInt()} ${fin.currency}" },
-                        )
-                    }
-                    SecondaryBtn(
-                        label = "Simulate Net Savings in Future Simulator",
-                        icon = Icons.Outlined.Timeline,
-                        onClick = {
-                            vm.setSimulatorMonthlyPrefill(max(0, fin.netCashFlow.roundToInt()).toString())
+            if (featureId == "finance") {
+                if (records.isNotEmpty()) {
+                    FinanceOverviewCard(
+                        records = records,
+                        onSimulate = { prefill ->
+                            vm.setSimulatorMonthlyPrefill(prefill)
                             onNavigate(Route.FutureSimulator)
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        testTag = "finance_send_simulator_btn",
                     )
                 }
+                FinanceIntelligenceSection(vm = vm, entries = records)
             } else if (featureId == "wellbeing" && records.isNotEmpty()) {
-                val wb = remember(records) { summarizeWellbeing(records) }
-                LifeosCard(accentBorder = if (wb.burnoutRisk) c.bad else c.accentDim) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Eyebrow("7-DAY LIFE BALANCE (${wb.sampleCount} LOGS)")
-                        if (wb.burnoutRisk) {
-                            StatusPill("Burnout Risk Elevated", "bad")
-                        } else {
-                            StatusPill("Balanced", "accent")
+                WellbeingOverviewCard(
+                    records = records,
+                    onAskCoach = { eTxt, sTxt, slTxt ->
+                        scope.launch {
+                            vm.askCoach("Review my 7-day energy ($eTxt), stress ($sTxt), and sleep ($slTxt) alongside my open tasks and suggest a balanced recovery adjustment.")
+                            onNavigate(Route.Coach)
+                        }
+                    },
+                )
+            }
+
+            if (featureId == "knowledge") {
+                LifeosSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = "Filter notes by title, content, or tag…",
+                    testTag = "knowledge_search_input",
+                )
+                if (availableTags.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FilterChipPill("All tags", selectedTag == null, { selectedTag = null })
+                        availableTags.forEach { t ->
+                            FilterChipPill("#$t", selectedTag == t, { selectedTag = if (selectedTag == t) null else t })
                         }
                     }
-                    val eTxt = wb.avgEnergy?.let { "${(it * 10).roundToInt() / 10.0}/5" } ?: "—"
-                    val sTxt = wb.avgStress?.let { "${(it * 10).roundToInt() / 10.0}/5" } ?: "—"
-                    val slTxt = wb.avgSleep?.let { "${(it * 10).roundToInt() / 10.0}h" } ?: "—"
-                    Text("Energy $eTxt · Stress $sTxt · Sleep $slTxt", style = MaterialTheme.typography.titleMedium, color = c.text)
-                    if (wb.burnoutRisk) {
-                        MutedText("Stress is elevated while energy or sleep dipped. Ask Coach for a gentle recovery plan.")
-                    }
-                    SecondaryBtn(
-                        label = "Ask AI Coach for Balance Plan",
-                        icon = Icons.Outlined.AutoAwesome,
-                        onClick = {
-                            scope.launch {
-                                vm.askCoach("Review my 7-day energy ($eTxt), stress ($sTxt), and sleep ($slTxt) alongside my open tasks and suggest a balanced recovery adjustment.")
-                                onNavigate(Route.Coach)
-                            }
-                        },
-                        testTag = "wellbeing_ask_coach_btn",
-                    )
                 }
             }
 
@@ -298,9 +309,15 @@ fun FeatureModuleScreen(
                 }
             }
 
-            val visible = remember(records, filterStatus) {
-                records.filter { filterStatus == "All" || it.status == filterStatus }
-                    .sortedByDescending { it.updatedAt }
+            val visible = remember(records, filterStatus, searchQuery, selectedTag, featureId) {
+                val q = searchQuery.trim().lowercase()
+                records.filter { rec ->
+                    val statusMatch = filterStatus == "All" || rec.status == filterStatus
+                    val queryMatch = q.isEmpty() || rec.fields.values.any { it.lowercase().contains(q) }
+                    val tagMatch = selectedTag == null || featureId != "knowledge" ||
+                        (rec.fields["tags"] ?: "").lowercase().contains(selectedTag!!.lowercase())
+                    statusMatch && queryMatch && tagMatch
+                }.sortedByDescending { it.updatedAt }
             }
 
             if (visible.isEmpty()) {
@@ -312,7 +329,18 @@ fun FeatureModuleScreen(
                 )
             } else {
                 visible.forEach { rec ->
-                    LifeosCard(onClick = { openEdit(rec) }, testTag = "module_card_${rec.id}") {
+                    val statusLower = rec.status.lowercase()
+                    val tone = when (statusLower) {
+                        "completed", "demonstrated", "income", "applied" -> "accent"
+                        "blocked", "needs attention", "expense" -> "bad"
+                        else -> "info"
+                    }
+                    val stripe = when (tone) {
+                        "accent" -> c.accent
+                        "bad" -> c.bad
+                        else -> c.info
+                    }
+                    LifeosCard(onClick = { openEdit(rec) }, stripeColor = stripe, testTag = "module_card_${rec.id}") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -325,11 +353,6 @@ fun FeatureModuleScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             if (rec.status.isNotBlank()) {
-                                val tone = when (rec.status.lowercase()) {
-                                    "completed", "demonstrated", "income", "applied" -> "accent"
-                                    "blocked", "needs attention", "expense" -> "bad"
-                                    else -> "info"
-                                }
                                 StatusPill(label = rec.status, tone = tone)
                             }
                         }
@@ -347,7 +370,12 @@ fun FeatureModuleScreen(
 
                         if (featureId == "projects") {
                             Spacer(Modifier.height(4.dp))
-                            Eyebrow("SUBTASKS (${rec.subtasks.count { it.done }}/${rec.subtasks.size})")
+                            val doneSubs = rec.subtasks.count { it.done }
+                            val totalSubs = rec.subtasks.size
+                            Eyebrow("SUBTASKS ($doneSubs/$totalSubs)")
+                            if (totalSubs > 0) {
+                                ProgressBar(fraction = doneSubs.toFloat() / totalSubs.toFloat())
+                            }
                             rec.subtasks.forEach { sub ->
                                 Row(
                                     modifier = Modifier
@@ -410,7 +438,6 @@ fun FeatureModuleScreen(
                             }
                         }
 
-                        // Cross-module action promotion
                         if (featureId in listOf("strategist", "knowledge", "projects", "skills")) {
                             val promoTitle = rec.fields["nextAction"]?.takeIf { it.isNotBlank() } ?: rec.fields["title"]
                             if (!promoTitle.isNullOrBlank()) {

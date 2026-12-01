@@ -47,6 +47,8 @@ import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.MetricTile
+import com.example.lifeos.ui.components.ModuleIconBadge
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.QuietBtn
@@ -124,6 +126,7 @@ fun DecisionLabScreen(
         topBar = {
             LifeosTopBar(
                 title = "Decision Lab",
+                subtitle = "${decisions.size} weighted decision${if (decisions.size == 1) "" else "s"}",
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = { resetEditor(null) }, modifier = Modifier.testTag("decision_add_btn")) {
@@ -133,10 +136,21 @@ fun DecisionLabScreen(
             )
         },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosCard {
-                Eyebrow("WEIGHTED DECISION MATRIX")
-                MutedText("Score options against weighted criteria offline, run an AI Bias Check, and convert winning choices directly into Goals.")
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("Total", "${decisions.size}", icon = Icons.Outlined.Analytics, accentColor = c.info, modifier = Modifier.weight(1f))
+                MetricTile("Decided", "${decisions.count { it.status == "Decided" }}", accentColor = c.accent, modifier = Modifier.weight(1f))
+                MetricTile("Evaluating", "${decisions.count { it.status != "Decided" }}", accentColor = c.warn, modifier = Modifier.weight(1f))
+            }
+
+            LifeosCard(stripeColor = c.accent, elevated = true) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ModuleIconBadge(icon = Icons.Outlined.Analytics)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Eyebrow("WEIGHTED DECISION MATRIX")
+                        MutedText("Score options against weighted criteria offline, run an AI Bias Check, and convert winning choices directly into Goals.")
+                    }
+                }
                 PrimaryBtn(
                     label = if (showEditor) "Close Matrix" else "New Weighted Decision",
                     onClick = { if (showEditor) showEditor = false else resetEditor(null) },

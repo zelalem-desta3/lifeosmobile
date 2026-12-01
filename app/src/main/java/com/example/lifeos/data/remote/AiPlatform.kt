@@ -11,6 +11,7 @@ import com.example.lifeos.domain.AiProviderConfig
 import com.example.lifeos.domain.AiProviderTestResult
 import com.example.lifeos.domain.AiProviderType
 import com.example.lifeos.domain.AiToolExecutionTrace
+import com.example.lifeos.domain.AutonomyState
 import com.example.lifeos.domain.CoachFormat
 import com.example.lifeos.domain.CoachMessage
 import com.example.lifeos.domain.Goal
@@ -150,10 +151,14 @@ class AiPlatformService(
         privacy: IntelligencePrivacyConfig,
         perms: AgentPermissionConfig = AgentPermissionConfig(),
         apiKeyOverrides: Map<String, String> = emptyMap(),
+        autonomyState: AutonomyState = AutonomyState(),
     ): AiPlatformResponse {
         val prefs = loadPrefs()
         val orderedProviders = buildProviderChain(prefs)
-        val allMemories = repo.listAiMemories()
+        val rawMemories = repo.listAiMemories()
+        val expiredIds = AiMemoryEngine.pruneExpiredIds(rawMemories)
+        expiredIds.forEach { repo.deleteAiMemory(it) }
+        val allMemories = if (expiredIds.isEmpty()) rawMemories else rawMemories.filter { it.id !in expiredIds }
 
         if (prefs.memoryPrivacy.autoSaveFacts) {
             AiMemoryEngine.extractCandidateFact(userPrompt)?.let { (fact, cat) ->
@@ -162,6 +167,7 @@ class AiPlatformService(
                         content = fact,
                         category = cat,
                         sourceType = "coach",
+                        sourceRef = "coach_chat",
                     ),
                 )
             }
@@ -225,6 +231,7 @@ class AiPlatformService(
                             request = toolReq.copy(callerType = "COACH", callerId = provider.id, confirmed = false),
                             privacy = privacy,
                             perms = perms,
+                            autonomyState = autonomyState,
                         )
                         val queuedProposalNote = if (outcome.status == "CONFIRMATION_REQUIRED") {
                             queueConfirmationProposal(toolReq, provider)

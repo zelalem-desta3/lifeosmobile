@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Repeat
@@ -46,6 +47,7 @@ import com.example.lifeos.domain.Habit
 import com.example.lifeos.domain.WEEKDAY_NAMES
 import com.example.lifeos.domain.diagnoseHabits
 import com.example.lifeos.domain.habitConsistencyPercent
+import com.example.lifeos.domain.habitHeatmap
 import com.example.lifeos.domain.habitJourneyProgress
 import com.example.lifeos.domain.habitStreaks
 import com.example.lifeos.domain.isHabitDelayed
@@ -58,10 +60,12 @@ import com.example.lifeos.ui.components.DangerBtn
 import com.example.lifeos.ui.components.EmptyState
 import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
+import com.example.lifeos.ui.components.HabitHeatmap
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.MetricTile
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.ProgressBar
@@ -70,6 +74,7 @@ import com.example.lifeos.ui.components.SecondaryBtn
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.theme.JetBrainsMonoFamily
 import com.example.lifeos.ui.theme.LocalLifeosColors
+import com.example.lifeos.ui.theme.tabular
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -157,12 +162,21 @@ fun HabitsScreen(
     val now = remember { System.currentTimeMillis() }
     var entryValueDraft by remember { mutableStateOf("") }
     val diagnostics = remember(habits, logs, now) { diagnoseHabits(habits, logs, now) }
+    val activeHabits = remember(habits) { habits.filter { it.active } }
+    val doneTodayCount = remember(activeHabits, logs, today) {
+        activeHabits.count { h -> logs.any { it.habitId == h.id && it.dateKey == today } }
+    }
+    val globalStreaks = remember(logs, now) { habitStreaks(logs, now) }
+    val heatmap = remember(logs, activeHabits, now) {
+        habitHeatmap(logs, activeHabits.size.coerceAtLeast(1), 14, now)
+    }
 
     Scaffold(
         containerColor = c.bg,
         topBar = {
             LifeosTopBar(
                 title = "Habits",
+                subtitle = "${doneTodayCount}/${activeHabits.size} completed today",
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = { openForm(null) }, modifier = Modifier.testTag("habit_add_icon")) {
@@ -172,11 +186,27 @@ fun HabitsScreen(
             )
         },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("Active", "${activeHabits.size}", icon = Icons.Outlined.Repeat, accentColor = c.info, modifier = Modifier.weight(1f))
+                MetricTile("Done Today", "$doneTodayCount/${activeHabits.size}", icon = Icons.Outlined.CheckCircle, accentColor = c.accent, modifier = Modifier.weight(1f))
+                MetricTile("Best Streak", "${globalStreaks.longest}d", deltaText = "Now ${globalStreaks.current}d", deltaPositive = globalStreaks.current > 0, icon = Icons.Outlined.LocalFireDepartment, accentColor = c.warn, modifier = Modifier.weight(1f))
+            }
+
+            if (habits.isNotEmpty()) {
+                LifeosCard(testTag = "habits_summary_heatmap") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Eyebrow("14-WEEK CONSISTENCY HEATMAP")
+                        StatusPill("${globalStreaks.current}d streak", if (globalStreaks.current > 0) "accent" else "neutral")
+                    }
+                    HabitHeatmap(grid = heatmap)
+                }
+            }
+
             if (fiveSecHabitId != null || fiveMinHabitId != null) {
                 val activeId = fiveSecHabitId ?: fiveMinHabitId
                 val activeHabit = habits.firstOrNull { it.id == activeId }
-                LifeosCard(accentBorder = c.accent, backgroundColor = c.focusBg) {
+                LifeosCard(accentBorder = c.accent, backgroundColor = c.focusBg, stripeColor = c.accent) {
                     Eyebrow(if (fiveSecHabitId != null) "5-SECOND START RULE" else "5-MINUTE ACTION SPRINT")
                     Text(activeHabit?.title ?: "Habit", style = MaterialTheme.typography.titleLarge, color = c.text)
                     val display = if (fiveSecHabitId != null) {
@@ -359,14 +389,21 @@ fun HabitsScreen(
                             delayed -> c.warn
                             else -> c.line
                         },
+                        stripeColor = when {
+                            doneToday != null -> c.accent
+                            delayed -> c.warn
+                            else -> c.info
+                        },
                         testTag = "habit_card_${habit.id}",
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(habit.title, style = MaterialTheme.typography.titleMedium, color = c.text)
-                                MutedText(
-                                    "Day ${journey.day}/${journey.journeyDays} · Streak ${streak.current}d · 14d $consistency%" +
+                                Text(
+                                    text = "Day ${journey.day}/${journey.journeyDays} · Streak ${streak.current}d · 14d $consistency%" +
                                         (habit.scheduledTime?.let { " · $it" } ?: ""),
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                    color = c.muted,
                                 )
                             }
                             when {

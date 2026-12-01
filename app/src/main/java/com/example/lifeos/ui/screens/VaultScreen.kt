@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
@@ -48,6 +49,7 @@ import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.ModuleIconBadge
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.SecondaryBtn
@@ -102,21 +104,32 @@ fun VaultScreen(
 
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Secure Vault", onBack = onBack) },
+        topBar = { LifeosTopBar(title = "Secure Vault", subtitle = "Hardware-backed AES256-GCM", onBack = onBack) },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosCard(accentBorder = c.accentDim) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            LifeosCard(
+                accentBorder = if (deviceSecurityReady) c.accentDim else c.warnLine,
+                stripeColor = if (deviceSecurityReady) c.accent else c.warn,
+                elevated = true,
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Eyebrow("HARDWARE-ENCRYPTED STORE")
-                    StatusPill(
-                        label = if (deviceSecurityReady) "Biometric Gate Active" else "No OS Lock (Fallback)",
-                        tone = if (deviceSecurityReady) "accent" else "warn",
-                        modifier = Modifier.testTag("vault_security_status"),
+                    ModuleIconBadge(
+                        icon = Icons.Outlined.Shield,
+                        tint = if (deviceSecurityReady) c.accent else c.warn,
+                        containerColor = if (deviceSecurityReady) c.accentSoft else c.warnBg,
                     )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Eyebrow("HARDWARE-ENCRYPTED STORE")
+                        StatusPill(
+                            label = if (deviceSecurityReady) "Biometric Gate Active" else "No OS Lock (Fallback)",
+                            tone = if (deviceSecurityReady) "accent" else "warn",
+                            modifier = Modifier.testTag("vault_security_status"),
+                        )
+                    }
                 }
                 MutedText(
                     "Secrets are encrypted on-device in Android EncryptedSharedPreferences (AES256-GCM) and excluded from JSON backups. Max ~1.8 KB per entry.",
@@ -201,7 +214,10 @@ fun VaultScreen(
             } else {
                 items.sortedByDescending { it.createdAt }.forEach { item ->
                     val unlockedSecret = revealed[item.id]
-                    LifeosCard(testTag = "vault_item_${item.id}") {
+                    LifeosCard(
+                        stripeColor = if (unlockedSecret != null) c.accent else c.info,
+                        testTag = "vault_item_${item.id}",
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -313,6 +329,13 @@ fun VaultScreen(
                                     testTag = "vault_hide_${item.id}",
                                 )
                             }
+                        } else {
+                            Text(
+                                text = "•••• •••• •••• · Tap eye to authenticate & reveal",
+                                fontFamily = JetBrainsMonoFamily,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.muted,
+                            )
                         }
                     }
                 }

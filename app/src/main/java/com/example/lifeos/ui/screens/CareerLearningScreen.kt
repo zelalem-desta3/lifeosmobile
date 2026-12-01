@@ -81,6 +81,7 @@ fun CareerLearningScreen(
         topBar = {
             LifeosTopBar(
                 title = "Career & Learning",
+                subtitle = "${analytics.activeObjectives} objectives · ${analytics.openSkillGaps} gaps · ${analytics.activeApplications} apps",
                 onBack = onBack,
                 actions = {
                     IconButton(
@@ -93,8 +94,8 @@ fun CareerLearningScreen(
             )
         },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosCard(accentBorder = c.accentDim) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            LifeosCard(accentBorder = c.accentDim, stripeColor = c.accent) {
                 Eyebrow("CAREER & LEARNING ANALYTICS")
                 Text(
                     "${analytics.activeObjectives} active objective(s) · ${analytics.openSkillGaps} skill gap(s) · ${analytics.totalPracticeHours}h practiced",
@@ -133,7 +134,7 @@ fun CareerLearningScreen(
                         EmptyState("No career objectives", "Define a target role and required skills to generate skill gap analyses and execution plans.")
                     } else {
                         objectives.forEach { obj ->
-                            LifeosCard(testTag = "career_obj_${obj.id}") {
+                            LifeosCard(stripeColor = c.accent, testTag = "career_obj_${obj.id}") {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text(obj.title, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
                                     Row {
@@ -189,7 +190,10 @@ fun CareerLearningScreen(
                         EmptyState("No skills tracked", "Add core skills to measure practice hours and level up.")
                     } else {
                         skills.forEach { s ->
-                            LifeosCard(testTag = "career_skill_${s.id}") {
+                            LifeosCard(
+                                stripeColor = if (s.currentLevel >= s.targetLevel) c.accent else c.info,
+                                testTag = "career_skill_${s.id}",
+                            ) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text("${s.name} (${s.category})", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
                                     StatusPill("L${s.currentLevel}/${s.targetLevel}", if (s.currentLevel >= s.targetLevel) "accent" else "info")
@@ -276,7 +280,10 @@ fun CareerLearningScreen(
                         SecondaryBtn("Add Project", onClick = { dialogKind = "project" }, testTag = "career_add_project_btn")
                     }
                     certs.forEach { cert ->
-                        LifeosCard(testTag = "career_cert_${cert.id}") {
+                        LifeosCard(
+                            stripeColor = if (cert.status == "Earned") c.accent else c.info,
+                            testTag = "career_cert_${cert.id}",
+                        ) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(cert.title, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
                                 StatusPill(cert.status, if (cert.status == "Earned") "accent" else "info")
@@ -396,7 +403,10 @@ fun CareerLearningScreen(
                     apps.forEach { appItem ->
                         val jobStages = listOf("Wishlist", "Applied", "Interview", "Offer", "Closed")
                         val nextStage = jobStages[(jobStages.indexOf(appItem.stage).takeIf { it >= 0 } ?: 1).let { (it + 1) % jobStages.size }]
-                        LifeosCard(testTag = "career_job_${appItem.id}") {
+                        LifeosCard(
+                            stripeColor = if (appItem.stage == "Offer") c.accent else c.info,
+                            testTag = "career_job_${appItem.id}",
+                        ) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("${appItem.company} — ${appItem.role}", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
                                 StatusPill(appItem.stage, if (appItem.stage == "Offer") "accent" else "info")

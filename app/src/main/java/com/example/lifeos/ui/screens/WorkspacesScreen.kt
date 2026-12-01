@@ -41,10 +41,13 @@ import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
+import com.example.lifeos.ui.components.LifeosSearchBar
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.ModuleIconBadge
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
+import com.example.lifeos.ui.components.SectionHeader
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.navigation.Route
 import com.example.lifeos.ui.theme.LocalLifeosColors
@@ -68,21 +71,30 @@ fun WorkspacesListScreen(
 
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "34 Workspaces", onBack = onBack) },
+        topBar = {
+            LifeosTopBar(
+                title = "34 Workspaces",
+                subtitle = "${filtered.size} specialized structured databases",
+                onBack = onBack,
+            )
+        },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosTextField(
-                value = search,
-                onValueChange = { search = it },
-                label = "Search specialized workspaces",
-                placeholder = "e.g. Scholarships, Jobs, Debts, Travel",
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            LifeosSearchBar(
+                query = search,
+                onQueryChange = { search = it },
+                placeholder = "Search workspaces (Scholarships, Jobs, Debts, Travel…)",
                 testTag = "ws_search_input",
             )
             if (filtered.isEmpty()) {
                 EmptyState("No matching workspace", "Clear your search filter to see all 34 workspaces.", Icons.Outlined.FolderCopy)
             } else {
                 filtered.forEach { ws ->
-                    LifeosCard(onClick = { onNavigate(Route.WorkspaceDetail(ws.slug)) }, testTag = "ws_card_${ws.slug}") {
+                    LifeosCard(
+                        onClick = { onNavigate(Route.WorkspaceDetail(ws.slug)) },
+                        stripeColor = c.info,
+                        testTag = "ws_card_${ws.slug}",
+                    ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(ws.title, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
                             StatusPill("${ws.fields.size} fields", "info")
@@ -142,6 +154,7 @@ fun WorkspaceDetailScreen(
         topBar = {
             LifeosTopBar(
                 title = def.title,
+                subtitle = "${records.size} entries · ${def.fields.size} structured fields",
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = { if (showForm) showForm = false else openNew() }, modifier = Modifier.testTag("ws_add_btn")) {
@@ -151,10 +164,19 @@ fun WorkspaceDetailScreen(
             )
         },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosCard {
-                Eyebrow("WORKSPACE")
-                MutedText(def.description)
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            LifeosCard(accentBorder = c.accentDim, stripeColor = c.accent) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ModuleIconBadge(icon = Icons.Outlined.FolderCopy)
+                    Column(Modifier.weight(1f)) {
+                        Eyebrow("WORKSPACE")
+                        MutedText(def.description)
+                    }
+                }
                 PrimaryBtn(
                     label = if (showForm) "Close editor" else "Add entry",
                     onClick = { if (showForm) showForm = false else openNew() },
@@ -248,13 +270,13 @@ fun WorkspaceDetailScreen(
                 }
             }
 
-            Eyebrow("ENTRIES (${records.size})")
+            SectionHeader(title = "Entries", subtitle = "${records.size} saved")
             if (records.isEmpty()) {
                 EmptyState("No records in ${def.title}", "Tap Add entry to start organizing.", Icons.Outlined.FolderCopy)
             } else {
                 records.sortedByDescending { it.updatedAt }.forEach { rec ->
                     val firstKey = def.fields.firstOrNull()?.key
-                    LifeosCard(onClick = { openEdit(rec) }, testTag = "ws_rec_${rec.id}") {
+                    LifeosCard(onClick = { openEdit(rec) }, stripeColor = c.accent, testTag = "ws_rec_${rec.id}") {
                         Text(
                             text = rec.values[firstKey] ?: def.title,
                             style = MaterialTheme.typography.titleMedium,

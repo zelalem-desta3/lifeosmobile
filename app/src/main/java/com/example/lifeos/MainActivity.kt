@@ -5,21 +5,44 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
@@ -99,7 +122,8 @@ import kotlinx.coroutines.launch
 private data class TopTabItem(
     val route: Route,
     val label: String,
-    val icon: ImageVector,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
     val tag: String,
 )
 
@@ -115,15 +139,21 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+            val accentTheme by vm.accentTheme.collectAsStateWithLifecycle()
+            val reducedMotion by vm.reducedMotion.collectAsStateWithLifecycle()
             val isLocked by vm.isLocked.collectAsStateWithLifecycle()
 
-            LifeosTheme(mode = themeMode) {
+            LifeosTheme(
+                mode = themeMode,
+                accent = accentTheme,
+                reducedMotion = reducedMotion,
+            ) {
                 AppLockGate(
                     locked = isLocked,
                     activity = this,
                     onUnlocked = { vm.unlockApp() },
                 ) {
-                    LifeosAppShell(vm = vm)
+                    LifeosAppShell(vm = vm, reducedMotion = reducedMotion)
                 }
             }
         }
@@ -174,7 +204,10 @@ class MainActivity : FragmentActivity() {
 }
 
 @Composable
-private fun LifeosAppShell(vm: LifeosViewModel) {
+internal fun LifeosAppShell(
+    vm: LifeosViewModel,
+    reducedMotion: Boolean,
+) {
     val c = LocalLifeosColors.current
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -196,11 +229,11 @@ private fun LifeosAppShell(vm: LifeosViewModel) {
 
     val topTabs = remember {
         listOf(
-            TopTabItem(Route.Today, "Today", Icons.Outlined.WbSunny, "tab_today"),
-            TopTabItem(Route.Goals, "Goals", Icons.Outlined.Flag, "tab_goals"),
-            TopTabItem(Route.Planner, "Planner", Icons.Outlined.CheckBox, "tab_planner"),
-            TopTabItem(Route.Coach, "Coach", Icons.Outlined.ChatBubbleOutline, "tab_coach"),
-            TopTabItem(Route.More, "More", Icons.Outlined.GridView, "tab_more"),
+            TopTabItem(Route.Today, "Today", Icons.Filled.WbSunny, Icons.Outlined.WbSunny, "tab_today"),
+            TopTabItem(Route.Goals, "Goals", Icons.Filled.Flag, Icons.Outlined.Flag, "tab_goals"),
+            TopTabItem(Route.Planner, "Planner", Icons.Filled.CheckBox, Icons.Outlined.CheckBox, "tab_planner"),
+            TopTabItem(Route.Coach, "Coach", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, "tab_coach"),
+            TopTabItem(Route.More, "More", Icons.Filled.GridView, Icons.Outlined.GridView, "tab_more"),
         )
     }
 
@@ -240,24 +273,36 @@ private fun LifeosAppShell(vm: LifeosViewModel) {
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 if (isTopTab && !useRail) {
-                    NavigationBar(containerColor = c.surface) {
-                        topTabs.forEach { tab ->
-                            val selected = currentDestination?.hasRoute(tab.route::class) == true ||
-                                (currentDestination == null && tab.route == Route.Today)
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateTo(tab.route) },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = c.accent,
-                                    selectedTextColor = c.accent,
-                                    indicatorColor = c.accentSoft,
-                                    unselectedIconColor = c.muted,
-                                    unselectedTextColor = c.muted,
-                                ),
-                                modifier = Modifier.testTag(tab.tag),
-                            )
+                    Column {
+                        HorizontalDivider(thickness = 1.dp, color = c.lineSubtle)
+                        NavigationBar(
+                            containerColor = c.surface,
+                            tonalElevation = 0.dp,
+                            windowInsets = NavigationBarDefaults.windowInsets,
+                        ) {
+                            topTabs.forEach { tab ->
+                                val selected = currentDestination?.hasRoute(tab.route::class) == true ||
+                                    (currentDestination == null && tab.route == Route.Today)
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { navigateTo(tab.route) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label,
+                                        )
+                                    },
+                                    label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = c.accent,
+                                        selectedTextColor = c.accent,
+                                        indicatorColor = c.accentSoft,
+                                        unselectedIconColor = c.muted,
+                                        unselectedTextColor = c.muted,
+                                    ),
+                                    modifier = Modifier.testTag(tab.tag),
+                                )
+                            }
                         }
                     }
                 }
@@ -269,15 +314,55 @@ private fun LifeosAppShell(vm: LifeosViewModel) {
                     .padding(innerPadding),
             ) {
                 if (isTopTab && useRail) {
-                    NavigationRail(containerColor = c.surface) {
+                    NavigationRail(
+                        containerColor = c.surface,
+                        header = {
+                            Column(
+                                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .background(c.accentSoft, RoundedCornerShape(10.dp)),
+                                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "OS",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = c.accent,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { navigateTo(Route.SecondBrainSearch) },
+                                    modifier = Modifier.size(48.dp).testTag("rail_search_btn"),
+                                ) {
+                                    Icon(Icons.Outlined.Search, contentDescription = "Global Search", tint = c.sub)
+                                }
+                                IconButton(
+                                    onClick = { navigateTo(Route.VoiceAssistant) },
+                                    modifier = Modifier.size(48.dp).testTag("rail_voice_btn"),
+                                ) {
+                                    Icon(Icons.Outlined.Mic, contentDescription = "Voice Intelligence", tint = c.accent)
+                                }
+                            }
+                        },
+                    ) {
+                        Spacer(Modifier.height(4.dp))
                         topTabs.forEach { tab ->
                             val selected = currentDestination?.hasRoute(tab.route::class) == true ||
                                 (currentDestination == null && tab.route == Route.Today)
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { navigateTo(tab.route) },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = tab.label,
+                                    )
+                                },
+                                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = c.accent,
                                     selectedTextColor = c.accent,
@@ -289,12 +374,17 @@ private fun LifeosAppShell(vm: LifeosViewModel) {
                             )
                         }
                     }
+                    Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(c.lineSubtle))
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                     NavHost(
                         navController = navController,
                         startDestination = Route.Today,
+                        enterTransition = { if (reducedMotion) EnterTransition.None else fadeIn(tween(180)) },
+                        exitTransition = { if (reducedMotion) ExitTransition.None else fadeOut(tween(140)) },
+                        popEnterTransition = { if (reducedMotion) EnterTransition.None else fadeIn(tween(180)) },
+                        popExitTransition = { if (reducedMotion) ExitTransition.None else fadeOut(tween(140)) },
                     ) {
                         composable<Route.Today> { TodayScreen(vm = vm, onNavigate = ::navigateTo) }
                         composable<Route.Goals> { GoalsScreen(vm = vm, onNavigate = ::navigateTo) }

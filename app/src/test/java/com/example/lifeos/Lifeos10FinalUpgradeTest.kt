@@ -3,6 +3,7 @@ package com.example.lifeos
 import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
 import com.example.lifeos.data.db.AutomationWorkflowEntity
 import com.example.lifeos.data.db.LifeosDatabase
 import com.example.lifeos.data.remote.AiPlatformService
@@ -75,6 +76,7 @@ class Lifeos10FinalUpgradeTest {
     @Before
     fun setup() {
         app = ApplicationProvider.getApplicationContext()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
         db = Room.inMemoryDatabaseBuilder(app, LifeosDatabase::class.java).allowMainThreadQueries().build()
         repo = LifeosRepository(app, db)
         FocusTimerManager.reset(app)
@@ -239,7 +241,7 @@ class Lifeos10FinalUpgradeTest {
     @Test
     fun universalToolRegistryExecutesSevenNewToolsAndValidatesDates(): Unit = runBlocking {
         val registry = UniversalToolRegistry(repo)
-        assertEquals(23, registry.specs.size)
+        assertEquals(27, registry.specs.size)
 
         // Date validation on dueAt
         val badDate = registry.execute(UniversalToolRequest("task.create", mapOf("title" to "Test Task", "dueAt" to "next-tuesday")))

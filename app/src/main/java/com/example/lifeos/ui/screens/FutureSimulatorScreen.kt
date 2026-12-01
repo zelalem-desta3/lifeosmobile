@@ -9,8 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoGraph
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Timeline
+import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,17 +38,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lifeos.domain.FeatureRecord
 import com.example.lifeos.domain.calculateFutureValue
 import com.example.lifeos.domain.validateScenario
+import com.example.lifeos.ui.components.AreaLineChart
+import com.example.lifeos.ui.components.AreaSeries
 import com.example.lifeos.ui.components.EmptyState
 import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.MetricTile
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.theme.JetBrainsMonoFamily
 import com.example.lifeos.ui.theme.LocalLifeosColors
+import com.example.lifeos.ui.theme.tabular
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -86,24 +93,49 @@ fun FutureSimulatorScreen(
     val totalContributed = if (validationError == null) currentVal + monthlyVal * years * 12 else null
     val compoundGain = if (futureValue != null && totalContributed != null) futureValue - totalContributed else null
     val fmt = remember { NumberFormat.getCurrencyInstance(Locale.US).apply { maximumFractionDigits = 0 } }
+    val chartSeries = remember(currentVal, monthlyVal, rateVal, years, validationError, c) {
+        if (validationError != null) emptyList()
+        else {
+            val projectedPts = (0..years).map { yr ->
+                "Y$yr" to calculateFutureValue(currentVal, monthlyVal, rateVal, yr)
+            }
+            val contribPts = (0..years).map { yr ->
+                "Y$yr" to (currentVal + monthlyVal * yr * 12)
+            }
+            listOf(
+                AreaSeries("Projected Value", projectedPts, c.accent, dashed = false),
+                AreaSeries("Total Contributed", contribPts, c.info, dashed = true),
+            )
+        }
+    }
 
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Future Simulator", onBack = onBack) },
+        topBar = { LifeosTopBar(title = "Future Simulator", subtitle = "Compound trajectory modeler", onBack = onBack) },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosCard(accentBorder = c.accentDim) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            LifeosCard(accentBorder = c.accentDim, stripeColor = c.accent, elevated = true) {
                 Eyebrow("COMPOUND PROJECTION")
                 Text(
                     text = if (futureValue != null) fmt.format(futureValue) else "Check inputs",
                     fontFamily = JetBrainsMonoFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 32.sp,
+                    style = MaterialTheme.typography.displayMedium.tabular(),
                     color = c.accent,
                 )
-                if (totalContributed != null && compoundGain != null) {
-                    MutedText(
-                        "Contributed: ${fmt.format(totalContributed)} · Compound growth: ${fmt.format(compoundGain)} over $years yr${if (years == 1) "" else "s"}",
+                if (futureValue != null && totalContributed != null && compoundGain != null) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MetricTile("Contributed", fmt.format(totalContributed), icon = Icons.Outlined.Savings, accentColor = c.info, modifier = Modifier.weight(1f))
+                        MetricTile("Compound Gain", fmt.format(compoundGain), icon = Icons.Outlined.AutoGraph, accentColor = c.accent, modifier = Modifier.weight(1f))
+                        MetricTile("Horizon", "${years}y", deltaText = "$rateStr%/yr", icon = Icons.Outlined.TrendingUp, accentColor = c.warn, modifier = Modifier.weight(1f))
+                    }
+                }
+                if (chartSeries.isNotEmpty()) {
+                    AreaLineChart(
+                        series = chartSeries,
+                        valueFormatter = { fmt.format(it) },
+                        testTag = "sim_projection_chart",
                     )
                 }
                 MutedText("Planning math model only, not personalized financial or investment advice.")

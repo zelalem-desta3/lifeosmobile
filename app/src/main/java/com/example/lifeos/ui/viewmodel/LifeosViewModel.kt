@@ -128,6 +128,8 @@ import com.example.lifeos.domain.DuplicateCandidate
 import com.example.lifeos.domain.PersonalPerformanceReport
 import com.example.lifeos.domain.UniversalToolOutcome
 import com.example.lifeos.domain.UniversalToolRequest
+import com.example.lifeos.domain.TodayLayoutConfig
+import com.example.lifeos.domain.TodayWidgetId
 import com.example.lifeos.domain.tools.UniversalToolRegistry
 import com.example.lifeos.domain.twin.DigitalTwinEngine
 import com.example.lifeos.domain.usecase.AutomationEngineUseCase
@@ -139,6 +141,17 @@ import com.example.lifeos.sync.AutomationWorker
 import com.example.lifeos.sync.SyncWorker
 import com.example.lifeos.timer.FocusTimerManager
 import com.example.lifeos.ui.components.CelebrationEvent
+import com.example.lifeos.data.db.ExecutionOutcomeEntity
+import com.example.lifeos.domain.AutonomyLevel
+import com.example.lifeos.domain.AutonomyState
+import com.example.lifeos.domain.DeviceIntegrationPrefs
+import com.example.lifeos.domain.MemoryTier
+import com.example.lifeos.domain.PerformanceTelemetry
+import com.example.lifeos.domain.TwinScenarioPack
+import com.example.lifeos.domain.ai.OutcomeLearningSummary
+import com.example.lifeos.domain.ai.ReasoningTrace
+import com.example.lifeos.domain.finance.FinanceHealthReport
+import com.example.lifeos.ui.theme.AccentTheme
 import com.example.lifeos.ui.theme.ThemeMode
 import com.example.lifeos.voice.AndroidVoiceEngine
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -169,6 +182,7 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     val diagnosticsUseCase = SystemDiagnosticsUseCase(repo)
     private val nine = LifeosNineDelegate(app, repo, deviceService, automationUseCase, voiceUseCase, diagnosticsUseCase)
     private val ten = LifeosTenDelegate(app, repo, toolRegistry, aiPlatform, automationUseCase)
+    private val xDelegate = LifeosXDelegate(repo, diagnosticsUseCase)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     val books: List<Book> get() = assets.books
@@ -200,6 +214,11 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     val auditLogs: StateFlow<List<AuditLogEntity>> = store.observeAuditLogs(60).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val pendingCount: StateFlow<Int> = store.dirtyCountFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
     val themeMode: StateFlow<ThemeMode> = store.observeMeta("theme.mode").map { ThemeMode.fromKey(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeMode.CLASSIC)
+    val accentTheme: StateFlow<AccentTheme> = store.observeMeta("theme.accent").map { AccentTheme.fromKey(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AccentTheme.EMERALD)
+    val reducedMotion: StateFlow<Boolean> = store.observeMeta("ui.reduced_motion").map { it == "true" }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val todayLayout: StateFlow<TodayLayoutConfig> = store.observeMeta("today.layout").map { raw ->
+        raw?.let { runCatching { json.decodeFromString<TodayLayoutConfig>(it) }.getOrNull() } ?: TodayLayoutConfig()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TodayLayoutConfig())
 
     val celebrationPrefs: StateFlow<CelebrationPrefs> = store.observeMeta("prefs.celebration").map { raw ->
         raw?.let { runCatching { json.decodeFromString<CelebrationPrefs>(it) }.getOrNull() } ?: CelebrationPrefs()
@@ -317,14 +336,38 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     private val _offlineQueueCount = MutableStateFlow(apiClient.pendingQueueSize())
     val offlineQueueCount: StateFlow<Int> = _offlineQueueCount.asStateFlow()
 
+    // ---- LIFEOS X StateFlows ----
+    val autonomyState: StateFlow<AutonomyState> = store.observeMeta(LifeosXDelegate.AUTONOMY_STATE_META).map { raw ->
+        raw?.let { runCatching { json.decodeFromString<AutonomyState>(it) }.getOrNull() } ?: AutonomyState()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AutonomyState())
+
+    val deviceIntegrationPrefs: StateFlow<DeviceIntegrationPrefs> = store.observeMeta(LifeosXDelegate.DEVICE_INTEGRATION_PREFS_META).map { raw ->
+        raw?.let { runCatching { json.decodeFromString<DeviceIntegrationPrefs>(it) }.getOrNull() } ?: DeviceIntegrationPrefs()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DeviceIntegrationPrefs())
+
+    val executionOutcomes: StateFlow<List<ExecutionOutcomeEntity>> = repo.observeExecutionOutcomes(120)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val financeBudgets: StateFlow<List<FeatureRecord>> = store.observeList<FeatureRecord>("finance_budgets").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val financeSavings: StateFlow<List<FeatureRecord>> = store.observeList<FeatureRecord>("finance_savings").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val financeDebts: StateFlow<List<FeatureRecord>> = store.observeList<FeatureRecord>("finance_debts").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val financeRecurring: StateFlow<List<FeatureRecord>> = store.observeList<FeatureRecord>("finance_recurring").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _lastReasoningTrace = MutableStateFlow<ReasoningTrace?>(null)
+    val lastReasoningTrace: StateFlow<ReasoningTrace?> = _lastReasoningTrace.asStateFlow()
+    private val _performanceTelemetry = MutableStateFlow<PerformanceTelemetry?>(null)
+    val performanceTelemetry: StateFlow<PerformanceTelemetry?> = _performanceTelemetry.asStateFlow()
+
     private var backgroundPausedAt: Long = 0L
 
     init {
         CrashDiagnosticsRecorder.install(app)
         FocusTimerManager.syncFromDisk(app)
-        SyncWorker.schedulePeriodic(app)
-        AutoBackupWorker.scheduleDaily(app)
-        AutomationWorker.schedulePeriodic(app)
+        runCatching {
+            SyncWorker.schedulePeriodic(app)
+            AutoBackupWorker.scheduleDaily(app)
+            AutomationWorker.schedulePeriodic(app)
+        }
         ReminderScheduler.syncDailyRitualAlarms(app, _audioPrefs.value)
         viewModelScope.launch { repo.ensureStarterWorkflows() }
     }
@@ -352,6 +395,28 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun acceptAiConsent() { secureStorage.setAiConsentAccepted(true); _aiConsent.value = true }
     fun setThemeMode(mode: ThemeMode) { viewModelScope.launch { store.setMeta("theme.mode", mode.key) } }
+    fun setAccentTheme(accent: AccentTheme) { viewModelScope.launch { store.setMeta("theme.accent", accent.key) } }
+    fun setReducedMotion(reduced: Boolean) { viewModelScope.launch { store.setMeta("ui.reduced_motion", reduced.toString()) } }
+    fun toggleTodayWidget(widgetId: TodayWidgetId) {
+        val cur = todayLayout.value
+        val nextHidden = if (widgetId in cur.hiddenWidgets) cur.hiddenWidgets - widgetId else cur.hiddenWidgets + widgetId
+        viewModelScope.launch { store.setMeta("today.layout", json.encodeToString(cur.copy(hiddenWidgets = nextHidden))) }
+    }
+    fun moveTodayWidget(widgetId: TodayWidgetId, up: Boolean) {
+        val cur = todayLayout.value
+        val curList = (cur.orderedWidgets + TodayWidgetId.entries.filter { it !in cur.orderedWidgets }).toMutableList()
+        val idx = curList.indexOf(widgetId)
+        if (idx < 0) return
+        val targetIdx = if (up) idx - 1 else idx + 1
+        if (targetIdx !in curList.indices) return
+        val tmp = curList[idx]
+        curList[idx] = curList[targetIdx]
+        curList[targetIdx] = tmp
+        viewModelScope.launch { store.setMeta("today.layout", json.encodeToString(cur.copy(orderedWidgets = curList))) }
+    }
+    fun resetTodayLayout() {
+        viewModelScope.launch { store.setMeta("today.layout", json.encodeToString(TodayLayoutConfig())) }
+    }
 
     fun setIntelligencePrivacy(config: IntelligencePrivacyConfig) {
         viewModelScope.launch { store.setMeta("prefs.intelligence_privacy", json.encodeToString(config)) }
@@ -553,6 +618,12 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
                     goalProgressPct = linkedGoal?.let { outcomePercent(it) },
                 ),
             )
+            xDelegate.recordExecutionOutcome(
+                sourceType = "task",
+                domain = "productivity",
+                actionTitle = task.title,
+                actualOutcome = "COMPLETED",
+            )
         }
         syncAchievementsNow()
     }
@@ -751,9 +822,23 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
                 questionnaireRuns = questionnaireRuns.value, templates = templates,
                 knowledgeNotes = knowledgeNotes.value, reflections = dailyReflections.value,
                 fearWorksheets = fearWorksheets.value, privacy = intelligencePrivacy.value,
+                executionOutcomes = executionOutcomes.value,
+                autonomyState = autonomyState.value,
+            )
+            _lastReasoningTrace.value = xDelegate.buildReasoningTrace(
+                objective = clean,
+                goals = goals.value,
+                tasks = tasks.value,
+                habits = habits.value,
+                habitLogs = habitLogs.value,
+                wellbeingEntries = wellbeingEntries.value,
+                financeEntries = financeEntries.value,
+                outcomes = executionOutcomes.value,
+                autonomyState = autonomyState.value,
+                dailyCapacityMinutes = schedulePrefs.value.capacityMinutesPerDay(),
             )
             val sys = GeminiClient.buildCoachSystem(goals.value, tasks.value, extra = extraSystem, contextBundle = bundle)
-            val aiResp = ten.chatWithAiPlatform(sys, coachMessages.value, clean, intelligencePrivacy.value, agentPermissions.value)
+            val aiResp = ten.chatWithAiPlatform(sys, coachMessages.value, clean, intelligencePrivacy.value, agentPermissions.value, autonomyState.value)
             _lastAiResponseMeta.value = aiResp
             if (aiResp.error == null && aiResp.text.isNotBlank()) {
                 val assistantId = UUID.randomUUID().toString()
@@ -939,6 +1024,11 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
                 skills = skillsInventory.value, roadmaps = learningRoadmaps.value,
                 privacy = intelligencePrivacy.value, perms = agentPermissions.value,
                 geminiApiKey = secureStorage.getGeminiApiKey(), geminiModel = secureStorage.getGeminiModel(),
+                projects = executionProjects.value,
+                decisions = decisions.value,
+                executionOutcomes = executionOutcomes.value,
+                vaultLockEnabled = _appLockEnabled.value,
+                automationEmergencyDisabled = automationEmergencyDisabled.value,
             )
             _latestAgentPlan.value = plan
             plan
@@ -956,6 +1046,7 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
             wellbeingEntries = wellbeingEntries.value, skills = skillsInventory.value,
             roadmaps = learningRoadmaps.value, careerObjectives = careerObjectives.value,
             dailyCapacityMinutes = schedulePrefs.value.capacityMinutesPerDay(), nowMillis = nowMillis,
+            projects = executionProjects.value,
         )
 
     // 9.4 Personal Knowledge Graph
@@ -1047,7 +1138,9 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
         nine.queueCareerProposals(objective, skillsInventory.value)
 
     // 9.8 Device Integrations
-    fun refreshDeviceIntegrations() { _deviceSnapshot.value = deviceService.collectSnapshot(voiceEngine.ttsReady.value) }
+    fun refreshDeviceIntegrations() {
+        _deviceSnapshot.value = deviceService.collectSnapshot(voiceEngine.ttsReady.value, deviceIntegrationPrefs.value)
+    }
     fun saveLocationReminderRules(rules: List<LocationReminderRule>) {
         viewModelScope.launch { store.setMeta("prefs.location_rules", json.encodeToString(rules)) }
     }
@@ -1068,11 +1161,13 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun runSystemHealthCheck(probeRemote: Boolean = false): SystemHealthDashboard {
         val res = diagnosticsUseCase.runFullHealthCheck(probeRemote)
         _healthDashboard.value = res
+        _performanceTelemetry.value = xDelegate.collectPerformanceTelemetry()
         return res
     }
     suspend fun runHealthRecovery(checkId: String): String {
         val msg = nine.runRecoveryAction(checkId)
         _healthDashboard.value = diagnosticsUseCase.runFullHealthCheck(false)
+        _performanceTelemetry.value = xDelegate.collectPerformanceTelemetry()
         showMessage(msg)
         return msg
     }
@@ -1101,7 +1196,7 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun clearAiUsageLogs() = ten.clearAiUsageLogs()
 
     suspend fun executeUniversalTool(request: UniversalToolRequest): UniversalToolOutcome =
-        ten.executeUniversalTool(request, intelligencePrivacy.value, agentPermissions.value)
+        ten.executeUniversalTool(request, intelligencePrivacy.value, agentPermissions.value, autonomyState.value)
     suspend fun cancelUniversalTool(executionId: String): Boolean = ten.cancelUniversalTool(executionId)
 
     suspend fun dryRunAutomationWorkflow(wf: AutomationWorkflowEntity): AutomationDryRunResult =
@@ -1127,6 +1222,7 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
             careerObjectives = careerObjectives.value,
             dailyCapacityMinutes = schedulePrefs.value.capacityMinutesPerDay(),
             nowMillis = nowMillis,
+            projects = executionProjects.value,
         )
 
     suspend fun autoLinkCareerKnowledgeGraph(): Int =
@@ -1177,4 +1273,92 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
         _offlineQueueCount.value = 0
         showMessage("All local LIFEOS data, keys, and backups securely wiped.")
     }
+
+    // ===================== LIFEOS X ACTIONS =====================
+
+    fun setAutonomyLevel(level: AutonomyLevel) {
+        viewModelScope.launch { xDelegate.updateAutonomyLevel(autonomyState.value, level) }
+    }
+    fun setAutonomyGlobalPause(paused: Boolean) {
+        viewModelScope.launch { xDelegate.saveAutonomyState(autonomyState.value.copy(globalPaused = paused)) }
+    }
+    fun setAutonomyEmergencyStop(stopped: Boolean) {
+        viewModelScope.launch { xDelegate.saveAutonomyState(autonomyState.value.copy(emergencyStopped = stopped)) }
+    }
+
+    fun setDeviceAdapterEnabled(adapterId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            val next = deviceIntegrationPrefs.value.copy(
+                enabledAdapters = deviceIntegrationPrefs.value.enabledAdapters + (adapterId to enabled),
+            )
+            xDelegate.saveDeviceIntegrationPrefs(next)
+            _deviceSnapshot.value = deviceService.collectSnapshot(voiceEngine.ttsReady.value, next)
+        }
+    }
+
+    suspend fun addTieredAiMemory(
+        content: String,
+        category: String = "preference",
+        tier: MemoryTier = MemoryTier.PREFERENCE,
+        tags: String = "",
+        importance: Int = 3,
+        privacySensitive: Boolean = false,
+    ) = xDelegate.saveTieredMemory(content, category, tier, tags, importance, privacySensitive)
+
+    suspend fun consolidateAiMemories(): Int {
+        val merged = xDelegate.consolidateAiMemories()
+        showMessage(if (merged > 0) "Consolidated $merged duplicate/related AI memory group(s)." else "No duplicate memories ready to consolidate.")
+        return merged
+    }
+
+    suspend fun correctAiMemory(existing: AiMemoryEntity, newContent: String, newTier: MemoryTier? = null, newImportance: Int? = null) =
+        xDelegate.correctAiMemory(existing, newContent, newTier, newImportance)
+
+    fun refreshReasoningTrace(objective: String = "Personal Operating Plan"): ReasoningTrace {
+        val trace = xDelegate.buildReasoningTrace(
+            objective = objective,
+            goals = goals.value,
+            tasks = tasks.value,
+            habits = habits.value,
+            habitLogs = habitLogs.value,
+            wellbeingEntries = wellbeingEntries.value,
+            financeEntries = financeEntries.value,
+            outcomes = executionOutcomes.value,
+            autonomyState = autonomyState.value,
+            dailyCapacityMinutes = schedulePrefs.value.capacityMinutesPerDay(),
+        )
+        _lastReasoningTrace.value = trace
+        return trace
+    }
+
+    fun summarizeOutcomeLearning(): OutcomeLearningSummary =
+        xDelegate.summarizeOutcomes(executionOutcomes.value)
+
+    suspend fun recordExecutionOutcome(sourceType: String, domain: String, actionTitle: String, actualOutcome: String, reflectionNote: String = "") =
+        xDelegate.recordExecutionOutcome(sourceType = sourceType, domain = domain, actionTitle = actionTitle, actualOutcome = actualOutcome, reflectionNote = reflectionNote)
+
+    fun computeFinancialIntelligence(): FinanceHealthReport =
+        xDelegate.analyzeFinance(financeEntries.value, financeBudgets.value, financeSavings.value, financeDebts.value, financeRecurring.value)
+
+    suspend fun saveFinanceBudget(category: String, limitAmount: Double) {
+        xDelegate.saveFinanceSubRecord("finance_budgets", mapOf("category" to category.trim(), "limit" to limitAmount.toString()), "Active")
+    }
+    suspend fun saveFinanceSavingsGoal(title: String, targetAmount: Double, currentAmount: Double) {
+        xDelegate.saveFinanceSubRecord("finance_savings", mapOf("title" to title.trim(), "target" to targetAmount.toString(), "current" to currentAmount.toString()), "Active")
+    }
+    suspend fun saveFinanceDebt(title: String, balance: Double, aprPct: Double, monthlyPayment: Double) {
+        xDelegate.saveFinanceSubRecord("finance_debts", mapOf("title" to title.trim(), "balance" to balance.toString(), "apr" to aprPct.toString(), "monthly_payment" to monthlyPayment.toString()), "Active")
+    }
+    suspend fun saveFinanceRecurring(title: String, amount: Double, cadence: String = "Monthly") {
+        xDelegate.saveFinanceSubRecord("finance_recurring", mapOf("title" to title.trim(), "amount" to amount.toString(), "cadence" to cadence), "Active")
+    }
+
+    fun simulateTwinScenarioPack(domain: TwinScenarioDomain, baseline: TwinAssumptions, userDefined: TwinAssumptions): TwinScenarioPack =
+        xDelegate.simulateTwinScenarioPack(
+            domain = domain,
+            baseline = baseline,
+            userDefined = userDefined,
+            activeGoalsCount = goals.value.count { it.status == "active" },
+            openTasksCount = tasks.value.count { it.status == "not_started" || it.status == "in_progress" },
+        )
 }

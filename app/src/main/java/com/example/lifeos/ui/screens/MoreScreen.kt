@@ -1,12 +1,16 @@
 package com.example.lifeos.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -27,8 +31,8 @@ import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.LibraryBooks
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Psychology
@@ -43,21 +47,41 @@ import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.Wallet
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.lifeos.ui.components.Eyebrow
+import com.example.lifeos.ui.components.EmptyState
+import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
+import com.example.lifeos.ui.components.LifeosSearchBar
+import com.example.lifeos.ui.components.ModuleIconBadge
 import com.example.lifeos.ui.components.MutedText
+import com.example.lifeos.ui.components.SectionHeader
+import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.components.TitleText
 import com.example.lifeos.ui.navigation.Route
 import com.example.lifeos.ui.theme.LocalLifeosColors
+
+private enum class MoreCategory(val label: String, val tag: String) {
+    ALL("All", "more_cat_all"),
+    AI("Intelligence", "more_cat_ai"),
+    CORE("Core OS", "more_cat_core"),
+    MODULES("Modules", "more_cat_modules"),
+    CLOUD("Cloud", "more_cat_cloud"),
+}
 
 private data class MoreNavItem(
     val title: String,
@@ -65,116 +89,237 @@ private data class MoreNavItem(
     val icon: ImageVector,
     val route: Route,
     val tag: String,
+    val category: MoreCategory,
+    val tintColor: @Composable () -> Color,
 )
 
 @Composable
 fun MoreScreen(onNavigate: (Route) -> Unit) {
-    val autonomousNine = listOf(
-        MoreNavItem("Voice Intelligence", "Speak commands, focus timer, journaling & spoken briefings", Icons.Outlined.Mic, Route.VoiceAssistant, "more_voice"),
-        MoreNavItem("Multi-Agent Council", "Unified orchestration across 8 specialized intelligence agents", Icons.Outlined.Hub, Route.AgentOrchestrator, "more_agents"),
-        MoreNavItem("Predictive Intelligence", "8 statistical risk & completion probability models", Icons.Outlined.TrendingUp, Route.Predictions, "more_predictions"),
-        MoreNavItem("Personal Knowledge Graph", "Explore 11 record types, visual links & semantic discovery", Icons.Outlined.AccountTree, Route.KnowledgeGraph, "more_knowledge_graph"),
-        MoreNavItem("Automation Studio", "Trigger-condition-action workflows with retry & loop safety", Icons.Outlined.Bolt, Route.AutomationStudio, "more_automation"),
-        MoreNavItem("Personal Digital Twin", "Simulate 7 future domains safely without modifying records", Icons.Outlined.AutoFixHigh, Route.DigitalTwin, "more_digital_twin"),
-        MoreNavItem("Career & Learning", "Objectives, skill gaps, roadmaps, certs, portfolio & jobs", Icons.Outlined.WorkOutline, Route.CareerLearning, "more_career_learning"),
-        MoreNavItem("Device Integrations", "Calendar, Speech, TTS, Usage Stats, BT Audio & Location", Icons.Outlined.Devices, Route.DeviceIntegrations, "more_devices"),
-        MoreNavItem("Achievements & XP", "Sustainable XP, levels, personal records & challenges", Icons.Outlined.EmojiEvents, Route.Achievements, "more_achievements"),
-        MoreNavItem("System Health & Diagnostics", "11 health checks, crash monitor, recovery & redacted export", Icons.Outlined.HealthAndSafety, Route.SystemHealth, "more_system_health"),
-    )
+    val c = LocalLifeosColors.current
+    var query by remember { mutableStateOf("") }
+    var selectedCat by remember { mutableStateOf(MoreCategory.ALL) }
 
-    val coreTools = listOf(
-        MoreNavItem("Command Center", "Unified Personal Operating Dashboard & alerts", Icons.Outlined.Explore, Route.CommandCenter, "more_command_center"),
-        MoreNavItem("Global Search & Second Brain", "Semantic search, tags, summaries & 1-tap actions", Icons.Outlined.Search, Route.SecondBrainSearch, "more_global_search"),
-        MoreNavItem("Notification & Sound Center", "7 categories, volume, quiet hours & OS channels", Icons.Outlined.NotificationsActive, Route.NotificationCenter, "more_notif_center"),
-        MoreNavItem("Habits", "Custom recurrence, recovery, dependencies & diagnostics", Icons.Outlined.Repeat, Route.Habits, "more_habits"),
-        MoreNavItem("Calendar Agenda", "Offline day timeline & upcoming events", Icons.Outlined.CalendarMonth, Route.Calendar, "more_calendar"),
-        MoreNavItem("Decision Lab", "Offline weighted decision matrix & bias check", Icons.Outlined.Analytics, Route.Decisions, "more_decisions"),
-        MoreNavItem("Insights", "Daily to Yearly analytics, Operating Score & burn-up", Icons.Outlined.Insights, Route.Insights, "more_insights"),
-        MoreNavItem("Questionnaires", "22 structured templates + AI diagnosis", Icons.Outlined.Assignment, Route.QuestionnairesList, "more_questionnaires"),
-        MoreNavItem("Book Library", "The Inner Edge & 7 curated summaries", Icons.Outlined.MenuBook, Route.LibraryList, "more_library"),
-        MoreNavItem("Wisdom Toolkit", "10 Advisors, Fear Setting, Models & 25 Biases", Icons.Outlined.Psychology, Route.Wisdom, "more_wisdom"),
-        MoreNavItem("34 Workspaces", "Scholarships, jobs, debts, travel & more", Icons.Outlined.FolderCopy, Route.WorkspacesList, "more_workspaces"),
-    )
+    val allItems = remember {
+        listOf(
+            // Intelligence / 9.0
+            MoreNavItem("Voice Intelligence", "Speak commands, focus timer, journaling & spoken briefings", Icons.Outlined.Mic, Route.VoiceAssistant, "more_voice", MoreCategory.AI) { c.accent },
+            MoreNavItem("Multi-Agent Council", "Unified orchestration across 8 specialized intelligence agents", Icons.Outlined.Hub, Route.AgentOrchestrator, "more_agents", MoreCategory.AI) { c.info },
+            MoreNavItem("Predictive Intelligence", "8 statistical risk & completion probability models", Icons.Outlined.TrendingUp, Route.Predictions, "more_predictions", MoreCategory.AI) { c.warn },
+            MoreNavItem("Personal Knowledge Graph", "Explore 11 record types, visual links & semantic discovery", Icons.Outlined.AccountTree, Route.KnowledgeGraph, "more_knowledge_graph", MoreCategory.AI) { c.accent },
+            MoreNavItem("Automation Studio", "Trigger-condition-action workflows with retry & loop safety", Icons.Outlined.Bolt, Route.AutomationStudio, "more_automation", MoreCategory.AI) { c.warn },
+            MoreNavItem("Personal Digital Twin", "Simulate 7 future domains safely without modifying records", Icons.Outlined.AutoFixHigh, Route.DigitalTwin, "more_digital_twin", MoreCategory.AI) { c.info },
+            MoreNavItem("Career & Learning", "Objectives, skill gaps, roadmaps, certs, portfolio & jobs", Icons.Outlined.WorkOutline, Route.CareerLearning, "more_career_learning", MoreCategory.AI) { c.accent },
+            MoreNavItem("Device Integrations", "Calendar, Speech, TTS, Usage Stats, BT Audio & Location", Icons.Outlined.Devices, Route.DeviceIntegrations, "more_devices", MoreCategory.AI) { c.info },
+            MoreNavItem("Achievements & XP", "Sustainable XP, levels, personal records & challenges", Icons.Outlined.EmojiEvents, Route.Achievements, "more_achievements", MoreCategory.AI) { c.warn },
+            MoreNavItem("System Health & Diagnostics", "11 health checks, crash monitor, recovery & redacted export", Icons.Outlined.HealthAndSafety, Route.SystemHealth, "more_system_health", MoreCategory.AI) { c.accent },
 
-    val modules = listOf(
-        MoreNavItem("AI Strategy Studio", "Turn ambition into executable strategy", Icons.Outlined.AutoAwesome, Route.FeatureModule("strategist"), "more_strategist"),
-        MoreNavItem("Finance Intelligence", "Cash flow totals, category charts & budgets", Icons.Outlined.Wallet, Route.FeatureModule("finance"), "more_finance"),
-        MoreNavItem("Second Brain Notes", "Capture, tag and apply ideas", Icons.Outlined.LibraryBooks, Route.FeatureModule("knowledge"), "more_knowledge"),
-        MoreNavItem("Skill Development", "Deliberate practice & proficiency", Icons.Outlined.School, Route.FeatureModule("skills"), "more_skills"),
-        MoreNavItem("Project Execution", "Deliverables, subtasks & blockers", Icons.Outlined.Layers, Route.FeatureModule("projects"), "more_projects"),
-        MoreNavItem("Time & Focus", "Custom presets (up to 24h), recovery & stats", Icons.Outlined.Timer, Route.FocusTimer, "more_focus"),
-        MoreNavItem("Life Balance", "Energy, stress & sleep averages + burnout watch", Icons.Outlined.Spa, Route.FeatureModule("wellbeing"), "more_wellbeing"),
-        MoreNavItem("Future Simulator", "Compound projections 1–50 years", Icons.Outlined.Timeline, Route.FutureSimulator, "more_simulator"),
-        MoreNavItem("Secure Vault", "Biometric encrypted secrets store", Icons.Outlined.Lock, Route.Vault, "more_vault"),
-    )
+            // Core OS
+            MoreNavItem("Command Center", "Unified Personal Operating Dashboard & alerts", Icons.Outlined.Explore, Route.CommandCenter, "more_command_center", MoreCategory.CORE) { c.accent },
+            MoreNavItem("Global Search & Second Brain", "Semantic search, tags, summaries & 1-tap actions", Icons.Outlined.Search, Route.SecondBrainSearch, "more_global_search", MoreCategory.CORE) { c.info },
+            MoreNavItem("Notification & Sound Center", "7 categories, volume, quiet hours & OS channels", Icons.Outlined.NotificationsActive, Route.NotificationCenter, "more_notif_center", MoreCategory.CORE) { c.warn },
+            MoreNavItem("Habits", "Custom recurrence, recovery, dependencies & diagnostics", Icons.Outlined.Repeat, Route.Habits, "more_habits", MoreCategory.CORE) { c.accent },
+            MoreNavItem("Calendar Agenda", "Offline day timeline & upcoming events", Icons.Outlined.CalendarMonth, Route.Calendar, "more_calendar", MoreCategory.CORE) { c.info },
+            MoreNavItem("Decision Lab", "Offline weighted decision matrix & bias check", Icons.Outlined.Analytics, Route.Decisions, "more_decisions", MoreCategory.CORE) { c.warn },
+            MoreNavItem("Insights", "Daily to Yearly analytics, Operating Score & burn-up", Icons.Outlined.Insights, Route.Insights, "more_insights", MoreCategory.CORE) { c.accent },
+            MoreNavItem("Questionnaires", "22 structured templates + AI diagnosis", Icons.Outlined.Assignment, Route.QuestionnairesList, "more_questionnaires", MoreCategory.CORE) { c.info },
+            MoreNavItem("Book Library", "The Inner Edge & 7 curated summaries", Icons.Outlined.MenuBook, Route.LibraryList, "more_library", MoreCategory.CORE) { c.warn },
+            MoreNavItem("Wisdom Toolkit", "10 Advisors, Fear Setting, Models & 25 Biases", Icons.Outlined.Psychology, Route.Wisdom, "more_wisdom", MoreCategory.CORE) { c.accent },
+            MoreNavItem("34 Workspaces", "Scholarships, jobs, debts, travel & more", Icons.Outlined.FolderCopy, Route.WorkspacesList, "more_workspaces", MoreCategory.CORE) { c.info },
 
-    val cloud = listOf(
-        MoreNavItem("Account & Sync", "Sign in & background sync with LIFEOS server", Icons.Outlined.AccountCircle, Route.Account, "more_account"),
-        MoreNavItem("Cloud Goals", "Server-synced goal portfolio", Icons.Outlined.CloudSync, Route.CloudGoals, "more_cloud_goals"),
-        MoreNavItem("Cloud AI Coach", "Server-assisted contextual coach", Icons.Outlined.AutoAwesome, Route.CloudCoach, "more_cloud_coach"),
-        MoreNavItem("Cloud Planner", "Schedule & reschedule cloud tasks", Icons.Outlined.CalendarMonth, Route.ServerPlanner, "more_server_planner"),
-        MoreNavItem("Outcome Analytics", "Server analytics summary", Icons.Outlined.Insights, Route.Analytics, "more_analytics"),
-        MoreNavItem("Server Questionnaires", "Server-backed questionnaire submissions", Icons.Outlined.Assignment, Route.ServerQuestionnaires, "more_server_q"),
-    )
+            // LifeOS Modules
+            MoreNavItem("AI Strategy Studio", "Turn ambition into executable strategy", Icons.Outlined.AutoAwesome, Route.FeatureModule("strategist"), "more_strategist", MoreCategory.MODULES) { c.accent },
+            MoreNavItem("Finance Intelligence", "Cash flow totals, category charts & budgets", Icons.Outlined.Wallet, Route.FeatureModule("finance"), "more_finance", MoreCategory.MODULES) { c.accent },
+            MoreNavItem("Second Brain Notes", "Capture, tag and apply ideas", Icons.Outlined.LibraryBooks, Route.FeatureModule("knowledge"), "more_knowledge", MoreCategory.MODULES) { c.info },
+            MoreNavItem("Skill Development", "Deliberate practice & proficiency", Icons.Outlined.School, Route.FeatureModule("skills"), "more_skills", MoreCategory.MODULES) { c.warn },
+            MoreNavItem("Project Execution", "Deliverables, subtasks & blockers", Icons.Outlined.Layers, Route.FeatureModule("projects"), "more_projects", MoreCategory.MODULES) { c.info },
+            MoreNavItem("Time & Focus", "Custom presets (up to 24h), recovery & stats", Icons.Outlined.Timer, Route.FocusTimer, "more_focus", MoreCategory.MODULES) { c.accent },
+            MoreNavItem("Life Balance", "Energy, stress & sleep averages + burnout watch", Icons.Outlined.Spa, Route.FeatureModule("wellbeing"), "more_wellbeing", MoreCategory.MODULES) { c.accent },
+            MoreNavItem("Future Simulator", "Compound projections 1–50 years", Icons.Outlined.Timeline, Route.FutureSimulator, "more_simulator", MoreCategory.MODULES) { c.info },
+            MoreNavItem("Secure Vault", "Biometric encrypted secrets store", Icons.Outlined.Lock, Route.Vault, "more_vault", MoreCategory.MODULES) { c.warn },
 
-    LifeosScrollScreen {
+            // Optional Cloud
+            MoreNavItem("Account & Sync", "Sign in & background sync with LIFEOS server", Icons.Outlined.AccountCircle, Route.Account, "more_account", MoreCategory.CLOUD) { c.info },
+            MoreNavItem("Cloud Goals", "Server-synced goal portfolio", Icons.Outlined.CloudSync, Route.CloudGoals, "more_cloud_goals", MoreCategory.CLOUD) { c.info },
+            MoreNavItem("Cloud AI Coach", "Server-assisted contextual coach", Icons.Outlined.AutoAwesome, Route.CloudCoach, "more_cloud_coach", MoreCategory.CLOUD) { c.accent },
+            MoreNavItem("Cloud Planner", "Schedule & reschedule cloud tasks", Icons.Outlined.CalendarMonth, Route.ServerPlanner, "more_server_planner", MoreCategory.CLOUD) { c.info },
+            MoreNavItem("Outcome Analytics", "Server analytics summary", Icons.Outlined.Insights, Route.Analytics, "more_analytics", MoreCategory.CLOUD) { c.accent },
+            MoreNavItem("Server Questionnaires", "Server-backed questionnaire submissions", Icons.Outlined.Assignment, Route.ServerQuestionnaires, "more_server_q", MoreCategory.CLOUD) { c.info },
+        )
+    }
+
+    val settingsItem = remember {
+        MoreNavItem(
+            title = "Settings",
+            subtitle = "Themes, accent colors, reduced motion, AI privacy & backups",
+            icon = Icons.Outlined.Settings,
+            route = Route.Settings,
+            tag = "more_settings_card",
+            category = MoreCategory.CORE,
+            tintColor = { c.accent },
+        )
+    }
+
+    val q = query.trim().lowercase()
+    val filtered = remember(allItems, q, selectedCat) {
+        allItems.filter { item ->
+            val catMatch = selectedCat == MoreCategory.ALL || item.category == selectedCat
+            val textMatch = q.isEmpty() ||
+                item.title.lowercase().contains(q) ||
+                item.subtitle.lowercase().contains(q)
+            catMatch && textMatch
+        }
+    }
+
+    LifeosScrollScreen(maxContentWidth = 840.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TitleText("More")
-            androidx.compose.material3.IconButton(
+            Column {
+                TitleText("More")
+                MutedText("${allItems.size + 1} LIFEOS modules & tools")
+            }
+            IconButton(
                 onClick = { onNavigate(Route.Settings) },
-                modifier = Modifier.testTag("more_settings_icon"),
+                modifier = Modifier.size(48.dp).testTag("more_settings_icon"),
             ) {
-                Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = LocalLifeosColors.current.accent)
+                Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = c.accent)
             }
         }
 
-        Eyebrow("Autonomous Intelligence (9.0)")
-        autonomousNine.forEach { item -> MoreRowCard(item, onNavigate) }
-
-        Spacer(Modifier.height(4.dp))
-        Eyebrow("Core systems")
-        coreTools.forEach { item -> MoreRowCard(item, onNavigate) }
-
-        Spacer(Modifier.height(4.dp))
-        Eyebrow("LifeOS Modules")
-        modules.forEach { item -> MoreRowCard(item, onNavigate) }
-
-        Spacer(Modifier.height(4.dp))
-        Eyebrow("Optional Self-Hosted Server")
-        cloud.forEach { item -> MoreRowCard(item, onNavigate) }
-
-        Spacer(Modifier.height(4.dp))
-        Eyebrow("System")
-        MoreRowCard(
-            MoreNavItem("Settings", "Themes, AI privacy, celebrations, backups & integrity", Icons.Outlined.Settings, Route.Settings, "more_settings_card"),
-            onNavigate,
+        LifeosSearchBar(
+            query = query,
+            onQueryChange = { query = it },
+            placeholder = "Filter modules, tools, or workflows…",
+            testTag = "more_search_input",
         )
+
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MoreCategory.entries.forEach { cat ->
+                FilterChipPill(
+                    label = cat.label,
+                    selected = selectedCat == cat,
+                    onClick = { selectedCat = cat },
+                    testTag = cat.tag,
+                )
+            }
+        }
+
+        if (filtered.isEmpty() && (q.isNotEmpty() && !"settings themes accent".contains(q))) {
+            EmptyState(
+                title = "No matching modules",
+                hint = "Clear your search filter or switch to All categories.",
+                actionLabel = "Reset filter",
+                onAction = {
+                    query = ""
+                    selectedCat = MoreCategory.ALL
+                },
+            )
+        } else {
+            val sections = listOf(
+                MoreCategory.AI to "Autonomous Intelligence",
+                MoreCategory.CORE to "Core Operating Systems",
+                MoreCategory.MODULES to "LifeOS Modules",
+                MoreCategory.CLOUD to "Optional Self-Hosted Server",
+            )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val twoCol = maxWidth >= 600.dp
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    sections.forEach { (cat, heading) ->
+                        val items = filtered.filter { it.category == cat }
+                        if (items.isNotEmpty()) {
+                            SectionHeader(
+                                title = heading,
+                                subtitle = "${items.size} tool${if (items.size == 1) "" else "s"}",
+                            )
+                            if (twoCol) {
+                                items.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        pair.forEach { item ->
+                                            MoreRowCard(item, onNavigate, modifier = Modifier.weight(1f))
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            } else {
+                                items.forEach { item -> MoreRowCard(item, onNavigate) }
+                            }
+                        }
+                    }
+
+                    if (selectedCat == MoreCategory.ALL || q.isEmpty() || settingsItem.title.lowercase().contains(q) || settingsItem.subtitle.lowercase().contains(q)) {
+                        SectionHeader(title = "System & Preferences")
+                        MoreRowCard(settingsItem, onNavigate)
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(16.dp))
     }
 }
 
 @Composable
-private fun MoreRowCard(item: MoreNavItem, onNavigate: (Route) -> Unit) {
+private fun MoreRowCard(
+    item: MoreNavItem,
+    onNavigate: (Route) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val c = LocalLifeosColors.current
+    val tint = item.tintColor()
     LifeosCard(
         onClick = { onNavigate(item.route) },
-        modifier = Modifier.testTag(item.tag),
+        contentPadding = PaddingValues(14.dp),
+        modifier = modifier.testTag(item.tag),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(item.icon, contentDescription = item.title, tint = c.accent, modifier = Modifier.size(22.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = item.title, style = MaterialTheme.typography.titleMedium, color = c.text)
-                MutedText(item.subtitle)
+            ModuleIconBadge(
+                icon = item.icon,
+                tint = tint,
+                containerColor = tint.copy(alpha = 0.13f),
+                size = 42.dp,
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = c.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (item.category == MoreCategory.CLOUD) {
+                        StatusPill("Server", tone = "info")
+                    }
+                }
+                Text(
+                    text = item.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.muted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.muted)
+            Icon(
+                Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = "Open ${item.title}",
+                tint = c.muted,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

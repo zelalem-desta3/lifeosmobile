@@ -222,6 +222,19 @@ interface LifeosDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertUniversalToolExecution(entry: UniversalToolExecutionEntity)
 
+    // ---- Execution Outcomes (LIFEOS X Layer 6) ----
+    @Query("SELECT * FROM execution_outcomes ORDER BY createdAt DESC LIMIT :limit")
+    fun observeExecutionOutcomes(limit: Int = 120): Flow<List<ExecutionOutcomeEntity>>
+
+    @Query("SELECT * FROM execution_outcomes ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun listExecutionOutcomes(limit: Int = 120): List<ExecutionOutcomeEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertExecutionOutcome(entry: ExecutionOutcomeEntity)
+
+    @Query("DELETE FROM execution_outcomes")
+    suspend fun deleteAllExecutionOutcomes()
+
     // ---- Secure Deletion / Full Wipe ----
     @Query("DELETE FROM records")
     suspend fun deleteAllRecords()
@@ -262,6 +275,7 @@ interface LifeosDao {
         clearAiMemories()
         clearAiUsageLogs()
         deleteAllUniversalToolExecutions()
+        deleteAllExecutionOutcomes()
     }
 }
 

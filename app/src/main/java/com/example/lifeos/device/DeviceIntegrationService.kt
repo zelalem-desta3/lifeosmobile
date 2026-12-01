@@ -19,6 +19,7 @@ import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.lifeos.domain.DeviceCalendarEvent
+import com.example.lifeos.domain.DeviceIntegrationPrefs
 import com.example.lifeos.domain.DeviceIntegrationSnapshot
 import com.example.lifeos.domain.DeviceIntegrationStatus
 import com.example.lifeos.domain.DeviceUsageSummary
@@ -27,27 +28,39 @@ import java.util.concurrent.TimeUnit
 
 class DeviceIntegrationService(private val context: Context) {
 
-    fun collectSnapshot(ttsReady: Boolean): DeviceIntegrationSnapshot {
-        val calendarGranted = hasPermission(Manifest.permission.READ_CALENDAR)
-        val audioGranted = hasPermission(Manifest.permission.RECORD_AUDIO)
-        val locationGranted = hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
-        val notifGranted = ReminderScheduler.hasNotificationPermission(context) &&
+    fun collectSnapshot(
+        ttsReady: Boolean,
+        prefs: DeviceIntegrationPrefs = DeviceIntegrationPrefs(),
+    ): DeviceIntegrationSnapshot {
+        val calEnabled = prefs.isEnabled("calendar")
+        val hcEnabled = prefs.isEnabled("health_connect")
+        val speechEnabled = prefs.isEnabled("speech")
+        val ttsEnabled = prefs.isEnabled("tts")
+        val usageEnabled = prefs.isEnabled("usage_stats")
+        val notifEnabled = prefs.isEnabled("notifications")
+        val btEnabled = prefs.isEnabled("bluetooth_audio")
+        val locEnabled = prefs.isEnabled("location_reminders")
+
+        val calendarGranted = calEnabled && hasPermission(Manifest.permission.READ_CALENDAR)
+        val audioGranted = speechEnabled && hasPermission(Manifest.permission.RECORD_AUDIO)
+        val locationGranted = locEnabled && hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+        val notifGranted = notifEnabled && ReminderScheduler.hasNotificationPermission(context) &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
-        val btConnectGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val btConnectGranted = btEnabled && if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             hasPermission(Manifest.permission.BLUETOOTH_CONNECT)
         } else true
-        val usageGranted = hasUsageStatsPermission()
-        val speechAvailable = runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
-        val healthConnectInstalled = isHealthConnectAvailable()
+        val usageGranted = usageEnabled && hasUsageStatsPermission()
+        val speechAvailable = speechEnabled && runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
+        val healthConnectInstalled = hcEnabled && isHealthConnectAvailable()
 
         val calendarEvents = if (calendarGranted) readUpcomingCalendarEvents() else emptyList()
         val usageSummary = if (usageGranted) readTodayUsageSummary() else DeviceUsageSummary(
             available = false,
             totalForegroundMinutesToday = 0,
             topPackages = emptyList(),
-            note = "Usage access optional — enable in System Usage Access to inspect screen-time balance.",
+            note = if (!usageEnabled) "Adapter disabled by user." else "Usage access optional — enable in System Usage Access to inspect screen-time balance.",
         )
-        val btDevices = readConnectedBluetoothAudioDevices()
+        val btDevices = if (btConnectGranted) readConnectedBluetoothAudioDevices() else emptyList()
         val coarseLoc = if (locationGranted) readLastCoarseLocation() else null
 
         val statuses = listOf(
@@ -57,16 +70,26 @@ class DeviceIntegrationService(private val context: Context) {
                 availableOnDevice = true,
                 permissionGranted = calendarGranted,
                 permissionName = Manifest.permission.READ_CALENDAR,
-                summary = if (calendarGranted) "${calendarEvents.size} event(s) synced for next 7 days" else "Permission not granted",
+                summary = when {
+                    !calEnabled -> "Revoked / disabled by user"
+                    calendarGranted -> "${calendarEvents.size} event(s) synced for next 7 days"
+                    else -> "Permission not granted"
+                },
                 degradedFallback = "Local offline Agenda & Smart Scheduler continue normally.",
+                userEnabled = calEnabled,
             ),
             DeviceIntegrationStatus(
                 id = "health_connect",
                 name = "Health Connect",
                 availableOnDevice = healthConnectInstalled,
                 permissionGranted = healthConnectInstalled,
-                summary = if (healthConnectInstalled) "Health Connect provider detected on device" else "Health Connect app/service not installed on this device",
+                summary = when {
+                    !hcEnabled -> "Revoked / disabled by user"
+                    healthConnectInstalled -> "Health Connect provider detected on device"
+                    else -> "Health Connect app/service not installed on this device"
+                },
                 degradedFallback = "Manual Life Balance energy/sleep/stress logs work offline.",
+                userEnabled = hcEnabled,
             ),
             DeviceIntegrationStatus(
                 id = "speech",
@@ -75,54 +98,81 @@ class DeviceIntegrationService(private val context: Context) {
                 permissionGranted = audioGranted,
                 permissionName = Manifest.permission.RECORD_AUDIO,
                 summary = when {
+                    !speechEnabled -> "Revoked / disabled by user"
                     !speechAvailable -> "On-device speech service unavailable"
                     !audioGranted -> "Microphone permission needed for live dictation"
                     else -> "Ready (supports offline speech packs when installed)"
                 },
                 degradedFallback = "Direct command/journal text entry remains available in Voice Assistant.",
+                userEnabled = speechEnabled,
             ),
             DeviceIntegrationStatus(
                 id = "tts",
                 name = "Text-to-Speech",
-                availableOnDevice = true,
-                permissionGranted = true,
-                summary = if (ttsReady) "TTS engine ready for spoken briefings & replies" else "Initializing or no TTS voice pack installed",
+                availableOnDevice = ttsEnabled,
+                permissionGranted = ttsEnabled,
+                summary = when {
+                    !ttsEnabled -> "Revoked / disabled by user"
+                    ttsReady -> "TTS engine ready for spoken briefings & replies"
+                    else -> "Initializing or no TTS voice pack installed"
+                },
                 degradedFallback = "All spoken briefings appear in readable Voice History cards.",
+                userEnabled = ttsEnabled,
             ),
             DeviceIntegrationStatus(
                 id = "usage_stats",
                 name = "Usage Statistics",
-                availableOnDevice = true,
+                availableOnDevice = usageEnabled,
                 permissionGranted = usageGranted,
-                summary = if (usageGranted) "${usageSummary.totalForegroundMinutesToday}m foreground usage today" else "Special Usage Access not granted",
+                summary = when {
+                    !usageEnabled -> "Revoked / disabled by user"
+                    usageGranted -> "${usageSummary.totalForegroundMinutesToday}m foreground usage today"
+                    else -> "Special Usage Access not granted"
+                },
                 degradedFallback = "Focus Timer sessions track deep work independently.",
+                userEnabled = usageEnabled,
             ),
             DeviceIntegrationStatus(
                 id = "notifications",
                 name = "Notification Management",
-                availableOnDevice = true,
+                availableOnDevice = notifEnabled,
                 permissionGranted = notifGranted,
                 permissionName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.POST_NOTIFICATIONS else null,
-                summary = if (notifGranted) "Notifications & ritual alarms active" else "Notification permission or channel disabled",
+                summary = when {
+                    !notifEnabled -> "Revoked / disabled by user"
+                    notifGranted -> "Notifications & ritual alarms active"
+                    else -> "Notification permission or channel disabled"
+                },
                 degradedFallback = "In-app banners & Command Center alerts remain visible.",
+                userEnabled = notifEnabled,
             ),
             DeviceIntegrationStatus(
                 id = "bluetooth_audio",
                 name = "Bluetooth Audio Routing",
-                availableOnDevice = true,
+                availableOnDevice = btEnabled,
                 permissionGranted = btConnectGranted,
                 permissionName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Manifest.permission.BLUETOOTH_CONNECT else null,
-                summary = if (btDevices.isNotEmpty()) "Connected: ${btDevices.joinToString()}" else "No Bluetooth audio headset connected",
+                summary = when {
+                    !btEnabled -> "Revoked / disabled by user"
+                    btDevices.isNotEmpty() -> "Connected: ${btDevices.joinToString()}"
+                    else -> "No Bluetooth audio headset connected"
+                },
                 degradedFallback = "Focus & ritual audio routes cleanly through device speaker.",
+                userEnabled = btEnabled,
             ),
             DeviceIntegrationStatus(
                 id = "location_reminders",
                 name = "Location Reminders (Coarse)",
-                availableOnDevice = true,
+                availableOnDevice = locEnabled,
                 permissionGranted = locationGranted,
                 permissionName = Manifest.permission.ACCESS_COARSE_LOCATION,
-                summary = if (locationGranted) (coarseLoc ?: "Coarse location ready (foreground only)") else "Coarse location permission not granted",
+                summary = when {
+                    !locEnabled -> "Revoked / disabled by user"
+                    locationGranted -> (coarseLoc ?: "Coarse location ready (foreground only)")
+                    else -> "Coarse location permission not granted"
+                },
                 degradedFallback = "Time-based reminders & alarms operate without location.",
+                userEnabled = locEnabled,
             ),
         )
 

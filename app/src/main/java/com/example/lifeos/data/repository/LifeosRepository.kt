@@ -8,6 +8,7 @@ import com.example.lifeos.data.db.AuditLogEntity
 import com.example.lifeos.data.db.AutomationExecutionEntity
 import com.example.lifeos.data.db.AutomationWorkflowEntity
 import com.example.lifeos.data.db.DigitalTwinScenarioEntity
+import com.example.lifeos.data.db.ExecutionOutcomeEntity
 import com.example.lifeos.data.db.KnowledgeEdgeEntity
 import com.example.lifeos.data.db.LifeosDao
 import com.example.lifeos.data.db.LifeosDatabase
@@ -110,6 +111,11 @@ class LifeosRepository(
     fun observeUniversalToolExecutions(limit: Int = 100): Flow<List<UniversalToolExecutionEntity>> = dao.observeUniversalToolExecutions(limit)
     suspend fun listUniversalToolExecutions(limit: Int = 100): List<UniversalToolExecutionEntity> = dao.listUniversalToolExecutions(limit)
     suspend fun recordUniversalToolExecution(entry: UniversalToolExecutionEntity) = dao.upsertUniversalToolExecution(entry)
+
+    // ---- Execution Outcomes (LIFEOS X) ----
+    fun observeExecutionOutcomes(limit: Int = 120): Flow<List<ExecutionOutcomeEntity>> = dao.observeExecutionOutcomes(limit)
+    suspend fun listExecutionOutcomes(limit: Int = 120): List<ExecutionOutcomeEntity> = dao.listExecutionOutcomes(limit)
+    suspend fun recordExecutionOutcome(entry: ExecutionOutcomeEntity) = dao.insertExecutionOutcome(entry)
 
     // ---- System Diagnostics ----
     fun observeSystemDiagnostics(limit: Int = 100): Flow<List<SystemDiagnosticEntity>> = dao.observeSystemDiagnostics(limit)

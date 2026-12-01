@@ -1,5 +1,7 @@
 package com.example.lifeos.data.remote
 
+import com.example.lifeos.data.db.ExecutionOutcomeEntity
+import com.example.lifeos.domain.AutonomyState
 import com.example.lifeos.domain.DailyReflection
 import com.example.lifeos.domain.FearSettingWorksheet
 import com.example.lifeos.domain.FeatureRecord
@@ -13,6 +15,8 @@ import com.example.lifeos.domain.QuestionnaireEngine
 import com.example.lifeos.domain.QuestionnaireRun
 import com.example.lifeos.domain.TaskItem
 import com.example.lifeos.domain.Template
+import com.example.lifeos.domain.ai.OutcomeLearningEngine
+import com.example.lifeos.domain.ai.ReasoningEngine
 import com.example.lifeos.domain.habitStreaks
 import com.example.lifeos.domain.isHabitDelayed
 import com.example.lifeos.domain.summarizeFinance
@@ -115,6 +119,8 @@ object CoachContextBuilder {
         reflections: List<DailyReflection>,
         fearWorksheets: List<FearSettingWorksheet>,
         privacy: IntelligencePrivacyConfig,
+        executionOutcomes: List<ExecutionOutcomeEntity> = emptyList(),
+        autonomyState: AutonomyState = AutonomyState(),
         nowMillis: Long = System.currentTimeMillis(),
     ): GeminiClient.CoachContextBundle {
         val base = build(
@@ -148,10 +154,25 @@ object CoachContextBuilder {
             privacy = privacy,
             nowMillis = nowMillis,
         )
+        val reasoning = ReasoningEngine.reason(
+            objective = "Coach Decision & Daily Planning",
+            goals = if (privacy.allowGoals) goals else emptyList(),
+            tasks = if (privacy.allowTasks) tasks else emptyList(),
+            habits = if (privacy.allowHabits) habits else emptyList(),
+            habitLogs = if (privacy.allowHabits) habitLogs else emptyList(),
+            wellbeingEntries = if (privacy.allowWellbeing) wellbeingEntries else emptyList(),
+            financeEntries = if (privacy.allowFinance) financeEntries else emptyList(),
+            outcomes = executionOutcomes,
+            autonomyState = autonomyState,
+            nowMillis = nowMillis,
+        )
+        val outcomeBlock = OutcomeLearningEngine.formatPromptContext(executionOutcomes)
         val diagLines = buildList {
             if (report.trends.isNotEmpty()) add("TRENDS:\n${report.trends.joinToString("\n") { "- $it" }}")
             if (report.behavioralPatterns.isNotEmpty()) add("PATTERNS:\n${report.behavioralPatterns.joinToString("\n") { "- $it" }}")
             if (report.goalConflicts.isNotEmpty()) add("CONFLICTS:\n${report.goalConflicts.joinToString("\n") { "- $it" }}")
+            if (outcomeBlock.isNotBlank()) add(outcomeBlock)
+            add(reasoning.formatSummaryBlock())
         }.joinToString("\n\n")
         return base.copy(intelligenceSummary = diagLines)
     }

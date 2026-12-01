@@ -253,4 +253,23 @@ object CareerLearningEngine {
         }
         return created
     }
+
+    fun scoreCareerGoalAlignment(
+        objectives: List<CareerObjective>,
+        skills: List<SkillItem>,
+        goals: List<Goal>,
+    ): Int {
+        val activeObj = objectives.filter { it.status == "Active" }
+        if (activeObj.isEmpty()) return 0
+        val linkedGoals = activeObj.count { obj ->
+            goals.any { g ->
+                g.status == "active" && (g.title.contains(obj.title, ignoreCase = true) || obj.title.contains(g.title, ignoreCase = true))
+            }
+        }
+        val gaps = analyzeSkillGaps(activeObj, skills)
+        val totalReq = activeObj.sumOf { max(1, it.requiredSkills.size) }
+        val closedRatio = (1.0 - (gaps.size.toDouble() / max(1, totalReq))).coerceIn(0.0, 1.0)
+        val goalLinkRatio = linkedGoals.toDouble() / activeObj.size
+        return ((closedRatio * 65.0) + (goalLinkRatio * 35.0)).roundToInt().coerceIn(0, 100)
+    }
 }

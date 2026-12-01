@@ -48,12 +48,13 @@ import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.ModuleIconBadge
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.QuietBtn
 import com.example.lifeos.ui.components.SecondaryBtn
+import com.example.lifeos.ui.components.SectionHeader
 import com.example.lifeos.ui.components.StatusPill
-import com.example.lifeos.ui.navigation.Route
 import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
 import kotlinx.coroutines.launch
@@ -123,6 +124,7 @@ fun VoiceAssistantScreen(
         topBar = {
             LifeosTopBar(
                 title = "Voice Intelligence",
+                subtitle = if (isListening) "Listening live…" else "${history.size} logged interaction${if (history.size == 1) "" else "s"}",
                 onBack = onBack,
                 actions = {
                     if (history.isNotEmpty()) {
@@ -137,13 +139,16 @@ fun VoiceAssistantScreen(
             )
         },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosCard(accentBorder = c.accentDim, backgroundColor = c.focusBg) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Eyebrow("OFFLINE-CAPABLE VOICE ENGINE")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StatusPill(if (ttsReady) "TTS Ready" else "TTS Standby", if (ttsReady) "accent" else "warn")
-                        StatusPill(if (vm.voiceEngine.isRecognitionAvailable()) "Mic Ready" else "Text Mode", "info")
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            LifeosCard(accentBorder = c.accentDim, backgroundColor = c.focusBg, stripeColor = c.accent, elevated = true) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ModuleIconBadge(icon = if (isListening) Icons.Outlined.Mic else Icons.Outlined.MicOff)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Eyebrow("OFFLINE-CAPABLE VOICE ENGINE")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            StatusPill(if (ttsReady) "TTS Ready" else "TTS Standby", if (ttsReady) "accent" else "warn")
+                            StatusPill(if (vm.voiceEngine.isRecognitionAvailable()) "Mic Ready" else "Text Mode", "info")
+                        }
                     }
                 }
                 if (partialTranscript.isNotBlank()) {

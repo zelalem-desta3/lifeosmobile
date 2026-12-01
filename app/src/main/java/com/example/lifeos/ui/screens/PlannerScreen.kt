@@ -1,19 +1,26 @@
 package com.example.lifeos.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,7 +35,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,15 +55,18 @@ import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTextField
+import com.example.lifeos.ui.components.MetricTile
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.ProgressBar
 import com.example.lifeos.ui.components.QuietBtn
 import com.example.lifeos.ui.components.SecondaryBtn
-import com.example.lifeos.ui.components.SectionHeading
+import com.example.lifeos.ui.components.SectionHeader
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.components.TitleText
+import com.example.lifeos.ui.theme.JetBrainsMonoFamily
 import com.example.lifeos.ui.theme.LocalLifeosColors
+import com.example.lifeos.ui.theme.tabular
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
 import kotlinx.coroutines.launch
 
@@ -104,7 +116,7 @@ fun PlannerScreen(vm: LifeosViewModel) {
         (dueToday + overdue).sumOf { it.estimatedMinutes ?: 25 }
     }
 
-    LifeosScrollScreen {
+    LifeosScrollScreen(maxContentWidth = 840.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -117,8 +129,12 @@ fun PlannerScreen(vm: LifeosViewModel) {
             }
         }
 
-        // Daily Time Budget & Smart Scheduler Bar
-        LifeosCard(accentBorder = if (todayPlannedMinutes > dailyCap) c.warn else c.line) {
+        // Daily Time Budget & Bento Capacity Summary
+        LifeosCard(
+            accentBorder = if (todayPlannedMinutes > dailyCap) c.warn else c.line,
+            stripeColor = if (todayPlannedMinutes > dailyCap) c.warn else c.accent,
+            elevated = true,
+        ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Eyebrow("CAPACITY (${schedulePrefs.workStartHour}:00–${schedulePrefs.workEndHour}:00)")
                 StatusPill(
@@ -126,8 +142,13 @@ fun PlannerScreen(vm: LifeosViewModel) {
                     tone = if (todayPlannedMinutes > dailyCap) "warn" else "accent",
                 )
             }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("Planned", "${todayPlannedMinutes}m", icon = Icons.Outlined.Schedule, accentColor = c.accent, modifier = Modifier.weight(1f))
+                MetricTile("Due Today", "${dueToday.size}", icon = Icons.Outlined.EventAvailable, accentColor = c.info, modifier = Modifier.weight(1f))
+                MetricTile("Overdue", "${overdue.size}", icon = Icons.Outlined.WarningAmber, accentColor = if (overdue.isNotEmpty()) c.bad else c.muted, modifier = Modifier.weight(1f))
+            }
             ProgressBar(fraction = (todayPlannedMinutes / dailyCap.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f))
-            MutedText("${overdue.size} overdue · ${dueToday.size} scheduled today · Peak: ${schedulePrefs.peakEnergyWindow}")
+            MutedText("Peak window: ${schedulePrefs.peakEnergyWindow} · Daily cap ${dailyCap}m")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryBtn(
                     label = "Smart Schedule",
@@ -154,13 +175,13 @@ fun PlannerScreen(vm: LifeosViewModel) {
                 reminders.filter { !it.cancelled && (it.repeat == "daily" || it.fireAt.startsWith(todayKey)) }
             }
 
-            SectionHeading("Habits scheduled today (${dueHabits.size})")
+            SectionHeader("Habits scheduled today", subtitle = "${dueHabits.size} due")
             if (dueHabits.isEmpty()) {
                 MutedText("No active habits due today.")
             } else {
                 dueHabits.forEach { h ->
                     val done = h.id in doneHabitIds
-                    LifeosCard(accentBorder = if (done) c.accent else c.line) {
+                    LifeosCard(accentBorder = if (done) c.accent else c.line, stripeColor = if (done) c.accent else c.info) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(h.title, style = MaterialTheme.typography.titleMedium, color = c.text)
@@ -173,12 +194,12 @@ fun PlannerScreen(vm: LifeosViewModel) {
                 }
             }
 
-            SectionHeading("Reminders today (${todayReminders.size})")
+            SectionHeader("Reminders today", subtitle = "${todayReminders.size} active")
             if (todayReminders.isEmpty()) {
                 MutedText("No reminders for today.")
             } else {
                 todayReminders.forEach { r ->
-                    LifeosCard {
+                    LifeosCard(stripeColor = c.info) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(r.title, style = MaterialTheme.typography.titleMedium, color = c.text)
                             StatusPill(r.fireAt.substringAfter('T').take(5), "info")
@@ -188,7 +209,7 @@ fun PlannerScreen(vm: LifeosViewModel) {
                 }
             }
 
-            SectionHeading("Due & Overdue Actions (${(overdue + dueToday).size})")
+            SectionHeader("Due & Overdue Actions", subtitle = "${(overdue + dueToday).size} items")
             (overdue + dueToday).forEach { task ->
                 PlannerTaskCard(
                     task = task,
@@ -265,7 +286,7 @@ fun PlannerScreen(vm: LifeosViewModel) {
             val sections = listOf("Overdue (${overdue.size})" to overdue, "Due today (${dueToday.size})" to dueToday, "Later & unscheduled (${upcoming.size})" to upcoming)
             sections.forEach { (heading, list) ->
                 if (list.isNotEmpty()) {
-                    SectionHeading(heading)
+                    SectionHeader(heading)
                     list.forEach { task ->
                         PlannerTaskCard(
                             task = task,
@@ -386,12 +407,36 @@ private fun PlannerTaskCard(
 ) {
     val c = LocalLifeosColors.current
     val closed = isClosedTask(task)
-    LifeosCard(accentBorder = if (overdue) c.bad else c.line) {
+    val stripe = when {
+        closed -> c.accent
+        overdue || task.priority == "critical" -> c.bad
+        task.priority == "high" -> c.warn
+        else -> c.info
+    }
+    LifeosCard(accentBorder = if (overdue) c.bad else c.line, stripeColor = stripe) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatusPill(task.priority.uppercase(), tone = if (overdue) "bad" else "neutral")
-                task.estimatedMinutes?.let { StatusPill("${it}m", tone = "info") }
-                task.scheduledStartHour?.let { StatusPill("${it.toString().padStart(2, '0')}:00", tone = "info") }
+            Row(modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (task.scheduledStartHour != null || task.estimatedMinutes != null) {
+                    val slot = buildString {
+                        task.scheduledStartHour?.let { append("${it.toString().padStart(2, '0')}:00") }
+                        if (task.scheduledStartHour != null && task.estimatedMinutes != null) append(" · ")
+                        task.estimatedMinutes?.let { append("${it}m") }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(c.surface2)
+                            .border(1.dp, c.line, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = slot,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.SemiBold).tabular(),
+                            color = c.text,
+                        )
+                    }
+                }
+                StatusPill(task.priority.uppercase(), tone = if (overdue) "bad" else if (task.priority == "high") "warn" else "neutral")
                 if (task.isManualSchedule) StatusPill("Pinned", tone = "warn")
                 if (task.status == "in_progress") StatusPill("In progress", tone = "info")
                 if (closed) StatusPill(task.status, tone = "accent")

@@ -253,3 +253,102 @@ data class CommandCenterLayoutConfig(
         return complete.filter { it !in hiddenWidgets }
     }
 }
+
+@Serializable
+enum class TodayWidgetId(val title: String) {
+    HERO_SCORE("Daily Victory & Summary"),
+    LIVE_FOCUS("Live Focus Session"),
+    ALERTS_STRIP("Important Alerts & Proposals"),
+    NEXT_BEST_ACTION("Next Best Action"),
+    QUICK_CAPTURE("Quick Task Capture"),
+    DAILY_CHECKIN("Daily Reflection & Energy"),
+    AI_BRIEFING("AI Daily Briefing"),
+    UPCOMING_AGENDA("Upcoming Events & Deadlines"),
+    HABITS("Active Habits"),
+    GOALS("Active Goals"),
+    EXPLORE_MODULES("Explore Modules"),
+}
+
+@Serializable
+data class TodayLayoutConfig(
+    val orderedWidgets: List<TodayWidgetId> = TodayWidgetId.entries.toList(),
+    val hiddenWidgets: Set<TodayWidgetId> = emptySet(),
+) {
+    fun visibleOrderedWidgets(): List<TodayWidgetId> {
+        val complete = orderedWidgets + TodayWidgetId.entries.filter { it !in orderedWidgets }
+        return complete.filter { it !in hiddenWidgets }
+    }
+}
+
+// ===================== LIFEOS X CONTROL PLANE & TELEMETRY =====================
+
+@Serializable
+enum class MemoryTier(val label: String, val description: String) {
+    SHORT_TERM("Short-Term", "Session scratchpad & recent conversational context"),
+    LONG_TERM("Long-Term", "Consolidated durable context across weeks/months"),
+    EPISODIC("Episodic", "Specific dated events, milestones, and focus outcomes"),
+    SEMANTIC("Semantic", "General domain facts, skill profiles, and mental models"),
+    PREFERENCE("Preference", "Explicit scheduling, lifestyle, and workflow preferences"),
+}
+
+@Serializable
+enum class AutonomyLevel(
+    val levelIndex: Int,
+    val label: String,
+    val description: String,
+) {
+    LEVEL_0_OBSERVE(0, "L0 · Observe Only", "Read-only diagnostics and manual coaching; zero autonomous changes."),
+    LEVEL_1_ASSIST(1, "L1 · Assist & Suggest", "Creates proposals and reminders for review; never modifies records."),
+    LEVEL_2_SAFE_EXECUTION(2, "L2 · Bounded Safe Actions", "Can auto-create daily briefings and reschedule tasks cleanly; destructive/financial/goal actions still require approval."),
+    LEVEL_3_PROACTIVE_PLANNING(3, "L3 · Proactive Planning", "Auto-runs multi-agent planning & habit 2-min fallback recovery; critical actions still gated."),
+    LEVEL_4_BOUNDED_WORKFLOWS(4, "L4 · Bounded Workflows", "Executes approved low-risk workflows automatically within daily caps; financial, security, and destructive changes remain confirmation-gated."),
+}
+
+@Serializable
+data class AutonomyState(
+    val level: AutonomyLevel = AutonomyLevel.LEVEL_1_ASSIST,
+    val globalPaused: Boolean = false,
+    val emergencyStopped: Boolean = false,
+    val allowTaskReschedule: Boolean = true,
+    val allowHabitRecovery: Boolean = true,
+    val allowBriefingAutoRun: Boolean = true,
+    val requireConfirmFinancial: Boolean = true,
+    val requireConfirmSecurity: Boolean = true,
+    val requireConfirmDestructive: Boolean = true,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Serializable
+data class DeviceIntegrationPrefs(
+    val enabledAdapters: Map<String, Boolean> = mapOf(
+        "calendar" to true,
+        "health_connect" to true,
+        "speech" to true,
+        "tts" to true,
+        "usage_stats" to true,
+        "notifications" to true,
+        "bluetooth_audio" to true,
+        "location_reminders" to true,
+    ),
+) {
+    fun isEnabled(adapterId: String): Boolean = enabledAdapters[adapterId] ?: true
+}
+
+data class SelfImprovementRecommendation(
+    val id: String,
+    val subsystem: String,
+    val finding: String,
+    val recommendedAction: String,
+    val severity: HealthCheckStatus,
+)
+
+data class PerformanceTelemetry(
+    val avgAiLatencyMs: Long,
+    val slowAiCallsCount: Int,
+    val automationFailureRatePct: Int,
+    val dirtySyncBacklog: Int,
+    val activeRecordsCount: Int,
+    val recommendations: List<SelfImprovementRecommendation>,
+)
+
+

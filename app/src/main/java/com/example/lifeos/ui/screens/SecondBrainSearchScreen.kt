@@ -13,6 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -27,7 +29,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lifeos.domain.SearchResultItem
@@ -37,8 +38,9 @@ import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
-import com.example.lifeos.ui.components.LifeosTextField
+import com.example.lifeos.ui.components.LifeosSearchBar
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.MetricTile
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.QuietBtn
 import com.example.lifeos.ui.components.SecondaryBtn
@@ -93,16 +95,21 @@ fun SecondBrainSearchScreen(
 
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Second Brain & Search", onBack = onBack) },
+        topBar = { LifeosTopBar(title = "Second Brain & Search", subtitle = "Offline semantic personal index", onBack = onBack) },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosCard(accentBorder = c.accentDim) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("Matches", "${filtered.size}", icon = Icons.Outlined.Search, accentColor = c.accent, modifier = Modifier.weight(1f))
+                MetricTile("Notes", "${notes.size}", icon = Icons.Outlined.Hub, accentColor = c.info, modifier = Modifier.weight(1f))
+                MetricTile("Tags", "${tags.size}", icon = Icons.Outlined.MenuBook, accentColor = c.warn, modifier = Modifier.weight(1f))
+            }
+
+            LifeosCard(accentBorder = c.accentDim, stripeColor = c.accent, elevated = true) {
                 Eyebrow("GLOBAL OFFLINE + SEMANTIC SEARCH")
-                LifeosTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = "Search notes, goals, tasks, habits, books…",
-                    placeholder = "Keyword or concept (e.g. security, sleep, focus)",
+                LifeosSearchBar(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = "Search notes, goals, tasks, habits, books…",
                     testTag = "sb_search_input",
                 )
                 Row(
@@ -190,7 +197,12 @@ private fun SearchResultCard(
     onOpenTarget: () -> Unit,
 ) {
     val c = LocalLifeosColors.current
-    LifeosCard(onClick = onToggleExpand, testTag = "sb_result_${item.id}") {
+    val stripe = when (item.sourceType) {
+        "goal", "habit" -> c.accent
+        "decision" -> c.warn
+        else -> c.info
+    }
+    LifeosCard(onClick = onToggleExpand, stripeColor = stripe, testTag = "sb_result_${item.id}") {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

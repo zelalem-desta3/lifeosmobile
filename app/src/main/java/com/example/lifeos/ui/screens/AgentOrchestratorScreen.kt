@@ -14,6 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +43,7 @@ import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.MetricTile
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.SecondaryBtn
@@ -71,15 +74,28 @@ fun AgentOrchestratorScreen(
         "Stabilize habit streaks & overdue tasks this week",
     )
 
+    val totalAgents = AgentId.entries.size
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Multi-Agent Council", onBack = onBack) },
+        topBar = {
+            LifeosTopBar(
+                title = "Multi-Agent Council",
+                subtitle = "${perms.enabledAgents.size}/$totalAgents specialist agents armed",
+                onBack = onBack,
+            )
+        },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosCard(accentBorder = c.accentDim) {
-                Eyebrow("CENTRAL MULTI-AGENT ORCHESTRATOR")
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("Agents", "${perms.enabledAgents.size}/$totalAgents", icon = Icons.Outlined.Groups, accentColor = c.accent, modifier = Modifier.weight(1f))
+                MetricTile("Scopes", "${perms.authorizedScopes.size}", icon = Icons.Outlined.Security, accentColor = c.info, modifier = Modifier.weight(1f))
+                MetricTile("Audits", "${audits.size}", icon = Icons.Outlined.History, accentColor = c.warn, modifier = Modifier.weight(1f))
+            }
+
+            LifeosCard(accentBorder = c.accentDim, stripeColor = c.accent, elevated = true) {
+                Eyebrow("15-AGENT PERSONAL INTELLIGENCE WORKFORCE")
                 Text(
-                    "One unified orchestration council coordinates Strategy, Career, Learning, Productivity, Finance, Research, Habit, and Accountability agents.",
+                    "Chief Intelligence Agent delegates, validates, and resolves conflicts across Strategy, Productivity, Finance, Career, Learning, Research, Knowledge, Habit, Project Manager, Decision Analyst, Security, Automation, System Reliability, and Accountability.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.text,
                 )
@@ -125,7 +141,7 @@ fun AgentOrchestratorScreen(
                         Text("Optional Gemini enrichment", style = MaterialTheme.typography.bodyMedium, color = c.text)
                         Switch(checked = perms.useGeminiEnrichment, onCheckedChange = { vm.updateAgentPermissions(perms.copy(useGeminiEnrichment = it)) })
                     }
-                    Eyebrow("ACTIVE SPECIALIST AGENTS (${perms.enabledAgents.size}/8)")
+                    Eyebrow("ACTIVE SPECIALIST AGENTS (${perms.enabledAgents.size}/$totalAgents)")
                     AgentId.entries.forEach { agent ->
                         val enabled = agent in perms.enabledAgents
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -177,10 +193,18 @@ fun AgentOrchestratorScreen(
 
                 Eyebrow("AGENT COLLABORATION & HANDOFFS (${activePlan.contributions.size})")
                 activePlan.contributions.forEach { contrib ->
-                    LifeosCard(testTag = "agent_contrib_${contrib.agent.name}") {
+                    val isChief = contrib.agent == AgentId.CHIEF_INTELLIGENCE
+                    LifeosCard(
+                        accentBorder = if (isChief) c.accent else c.line,
+                        stripeColor = if (isChief) c.accent else null,
+                        testTag = "agent_contrib_${contrib.agent.name}",
+                    ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(contrib.agent.displayName, style = MaterialTheme.typography.titleMedium, color = c.text)
-                            StatusPill("${contrib.toolCalls.count { it.authorized }}/${contrib.toolCalls.size} tools", "info")
+                            Text(contrib.agent.displayName, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (isChief) StatusPill("Coordinator", "accent")
+                                StatusPill("${contrib.toolCalls.count { it.authorized }}/${contrib.toolCalls.size} tools", "info")
+                            }
                         }
                         contrib.findings.forEach { f -> Text("• $f", style = MaterialTheme.typography.bodyMedium, color = c.text) }
                         contrib.handoffNotes.forEach { h -> Text("→ Handoff: $h", style = MaterialTheme.typography.bodySmall, color = c.accent) }

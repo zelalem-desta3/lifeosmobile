@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lifeos.domain.TwinAssumptions
 import com.example.lifeos.domain.TwinScenarioDomain
+import com.example.lifeos.domain.TwinScenarioTier
 import com.example.lifeos.domain.TwinSimulationResult
+import com.example.lifeos.ui.components.ProgressBar
 import com.example.lifeos.ui.components.EmptyState
 import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
@@ -41,6 +46,7 @@ import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.MetricTile
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.QuietBtn
@@ -81,13 +87,22 @@ fun DigitalTwinScreen(
     val simulation = remember(domain, baseline, alt, goals, tasks) {
         vm.simulateTwinScenario(domain, baseline, alt)
     }
+    val scenarioPack = remember(domain, baseline, alt, goals, tasks) {
+        vm.simulateTwinScenarioPack(domain, baseline, alt)
+    }
 
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Personal Digital Twin", onBack = onBack) },
+        topBar = { LifeosTopBar(title = "Personal Digital Twin", subtitle = "Non-destructive life sandbox", onBack = onBack) },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosCard(accentBorder = c.accentDim, backgroundColor = c.accentSoft) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("Deep Work", "${alt.dailyDeepWorkHours}h/d", icon = Icons.Outlined.Schedule, accentColor = c.accent, modifier = Modifier.weight(1f))
+                MetricTile("Sleep", "${alt.sleepHours}h", icon = Icons.Outlined.Bedtime, accentColor = c.info, modifier = Modifier.weight(1f))
+                MetricTile("Habits", "${alt.habitAdherencePct.roundToInt()}%", icon = Icons.Outlined.Repeat, accentColor = c.warn, modifier = Modifier.weight(1f))
+            }
+
+            LifeosCard(accentBorder = c.accentDim, backgroundColor = c.accentSoft, stripeColor = c.accent) {
                 Eyebrow("NON-DESTRUCTIVE SCENARIO SANDBOX")
                 Text(
                     "Simulate alternative futures using baseline records without altering your real goals, tasks, habits, or finances.",
@@ -129,6 +144,23 @@ fun DigitalTwinScreen(
                     TwinSlider("Transition Ramp (Months)", alt.careerTransitionMonths.toFloat(), 1f..24f, "mo") {
                         alt = alt.copy(careerTransitionMonths = it.roundToInt())
                     }
+                }
+                TwinSlider("Monthly Income", alt.monthlyIncome.toFloat(), 500f..25000f, "$") {
+                    alt = alt.copy(monthlyIncome = (it / 100f).roundToInt() * 100.0)
+                }
+                TwinSlider("Monthly Fixed Expenses", alt.monthlyFixedExpenses.toFloat(), 200f..15000f, "$") {
+                    alt = alt.copy(monthlyFixedExpenses = (it / 100f).roundToInt() * 100.0)
+                }
+                TwinSlider("Debt Balance", alt.debtBalance.toFloat(), 0f..50000f, "$") {
+                    alt = alt.copy(debtBalance = (it / 250f).roundToInt() * 250.0)
+                }
+                if (alt.debtBalance > 0.0) {
+                    TwinSlider("Debt APR %", alt.debtAprPct.toFloat(), 0f..35f, "%") {
+                        alt = alt.copy(debtAprPct = (it * 10).roundToInt() / 10.0)
+                    }
+                }
+                TwinSlider("Goal Priority Weight", alt.goalPriorityWeight.toFloat(), 0.5f..2.0f, "x") {
+                    alt = alt.copy(goalPriorityWeight = (it * 10).roundToInt() / 10.0)
                 }
                 LifeosTextField(
                     value = alt.horizonDays.toString(),
@@ -178,6 +210,42 @@ fun DigitalTwinScreen(
                     modifier = Modifier.fillMaxWidth(),
                     testTag = "twin_save_btn",
                 )
+            }
+
+            LifeosCard(accentBorder = c.info, testTag = "twin_scenario_pack_card") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Eyebrow("SCENARIO PACK & SENSITIVITY DRIVERS")
+                    StatusPill("Net ${scenarioPack.netMonthlyCashFlow.roundToInt()}/mo", if (scenarioPack.netMonthlyCashFlow >= 0) "accent" else "bad")
+                }
+                if (alt.debtBalance > 0.0) {
+                    MutedText("Projected debt payoff horizon: ${scenarioPack.projectedDebtPayoffMonths} months at current contribution.")
+                }
+                scenarioPack.tiers.forEach { tierItem ->
+                    val tierTone = when (tierItem.tier) {
+                        TwinScenarioTier.CONSERVATIVE -> "neutral"
+                        TwinScenarioTier.EXPECTED -> "info"
+                        TwinScenarioTier.AMBITIOUS -> "accent"
+                        TwinScenarioTier.USER_DEFINED -> "warn"
+                    }
+                    LifeosCard(backgroundColor = c.surface2, testTag = "twin_tier_${tierItem.tier.name}") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(tierItem.tier.label, style = MaterialTheme.typography.titleSmall, color = c.text)
+                            StatusPill(tierItem.headlineMetric, tierTone)
+                        }
+                        MutedText(tierItem.riskSummary)
+                    }
+                }
+                Eyebrow("TOP SENSITIVITY DRIVERS")
+                scenarioPack.sensitivityDrivers.forEach { drv ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(drv.parameter, style = MaterialTheme.typography.bodySmall, color = c.text)
+                            MutedText("${(drv.impactScore * 100).roundToInt()}% impact")
+                        }
+                        ProgressBar(fraction = drv.impactScore.toFloat().coerceIn(0f, 1f))
+                        MutedText(drv.directionNote)
+                    }
+                }
             }
 
             val selectedForCompare = savedScenarios.filter { it.id in compareIds }

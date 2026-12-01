@@ -15,6 +15,7 @@ import com.example.lifeos.domain.AiPlatformResponse
 import com.example.lifeos.domain.AiProviderConfig
 import com.example.lifeos.domain.AiProviderTestResult
 import com.example.lifeos.domain.AutomationDryRunResult
+import com.example.lifeos.domain.AutonomyState
 import com.example.lifeos.domain.AutomationTriggerEvent
 import com.example.lifeos.domain.AutomationTriggerType
 import com.example.lifeos.domain.CareerObjective
@@ -67,7 +68,8 @@ class LifeosTenDelegate(
         userPrompt: String,
         privacy: IntelligencePrivacyConfig,
         perms: AgentPermissionConfig,
-    ): AiPlatformResponse = aiPlatform.chat(systemPrompt, history, userPrompt, privacy, perms)
+        autonomyState: AutonomyState = AutonomyState(),
+    ): AiPlatformResponse = aiPlatform.chat(systemPrompt, history, userPrompt, privacy, perms, autonomyState = autonomyState)
 
     suspend fun saveAiPlatformPrefs(prefs: AiPlatformPrefs) = aiPlatform.savePrefs(prefs)
 
@@ -100,7 +102,8 @@ class LifeosTenDelegate(
         request: UniversalToolRequest,
         privacy: IntelligencePrivacyConfig,
         perms: AgentPermissionConfig,
-    ): UniversalToolOutcome = toolRegistry.execute(request, privacy, perms)
+        autonomyState: AutonomyState? = null,
+    ): UniversalToolOutcome = toolRegistry.execute(request, privacy, perms, autonomyState = autonomyState)
 
     suspend fun cancelUniversalTool(executionId: String): Boolean = toolRegistry.cancelExecution(executionId)
 
@@ -139,6 +142,7 @@ class LifeosTenDelegate(
         careerObjectives: List<CareerObjective>,
         dailyCapacityMinutes: Int,
         nowMillis: Long = System.currentTimeMillis(),
+        projects: List<FeatureRecord> = emptyList(),
     ): PersonalPerformanceReport = PredictiveEngine.generatePerformanceReport(
         periodDays = periodDays,
         goals = goals,
@@ -156,6 +160,7 @@ class LifeosTenDelegate(
         careerObjectives = careerObjectives,
         dailyCapacityMinutes = dailyCapacityMinutes,
         nowMillis = nowMillis,
+        projects = projects,
     )
 
     suspend fun autoLinkCareerKnowledgeGraph(

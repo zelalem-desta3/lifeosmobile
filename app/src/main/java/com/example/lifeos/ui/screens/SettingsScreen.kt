@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -46,6 +47,14 @@ import com.example.lifeos.data.security.BiometricHelper
 import com.example.lifeos.domain.dateKeyFromMillis
 import com.example.lifeos.domain.todayDateKey
 import com.example.lifeos.ui.components.DangerBtn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
@@ -58,6 +67,7 @@ import com.example.lifeos.ui.components.QuietBtn
 import com.example.lifeos.ui.components.SecondaryBtn
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.navigation.Route
+import com.example.lifeos.ui.theme.AccentTheme
 import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.theme.ThemeMode
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
@@ -75,6 +85,8 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
 
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+    val accentTheme by vm.accentTheme.collectAsStateWithLifecycle()
+    val reducedMotion by vm.reducedMotion.collectAsStateWithLifecycle()
     val appLockEnabled by vm.appLockEnabled.collectAsStateWithLifecycle()
     val geminiModel by vm.geminiModel.collectAsStateWithLifecycle()
     val geminiKeyMasked by vm.geminiKeyMasked.collectAsStateWithLifecycle()
@@ -191,13 +203,63 @@ fun SettingsScreen(
                 })
             }
 
-            LifeosCard {
-                Eyebrow("APPEARANCE")
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LifeosCard(elevated = true) {
+                Eyebrow("APPEARANCE & MOTION")
+                MutedText("Surface theme")
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()).testTag("settings_theme_row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     ThemeMode.entries.forEach { mode ->
                         FilterChipPill(mode.label, themeMode == mode, { vm.setThemeMode(mode) }, testTag = "settings_theme_${mode.key}")
                     }
                 }
+                MutedText("Accent signature")
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()).testTag("settings_accent_row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AccentTheme.entries.forEach { accent ->
+                        val selected = accentTheme == accent
+                        val swatchColor = if (c.isDark) accent.darkAccent else accent.lightAccent
+                        androidx.compose.material3.Surface(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { vm.setAccentTheme(accent) }
+                                .testTag("settings_accent_${accent.key}"),
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (selected) c.accentSoft else c.surface2,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) c.accent else c.line),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(swatchColor)
+                                        .border(1.dp, c.text.copy(alpha = 0.25f), CircleShape),
+                                )
+                                Text(
+                                    text = accent.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) c.accent else c.sub,
+                                )
+                            }
+                        }
+                    }
+                }
+                SettingToggleRow(
+                    title = "Reduced Motion",
+                    subtitle = "Disable chart sweeps, screen fades, and pulse animations",
+                    checked = reducedMotion,
+                    onCheckedChange = { vm.setReducedMotion(it) },
+                    testTag = "settings_reduced_motion_switch",
+                )
             }
 
             LifeosCard {

@@ -1,0 +1,1010 @@
+# LIFEOS 10.0 — FINAL MASTER IMPLEMENTATION DIRECTIVE
+## Complete Intelligence, Automation, Productivity & Personal Operating System Upgrade
+**Target:** Existing LIFEOS Android application and connected backend  
+**Target branch:** Existing `main` branch  
+**Upgrade:** Final 90% → 100% implementation  
+**Objective:** Transform LIFEOS into a fully functional, intelligent, secure, offline-first personal operating system.
+
+---
+
+# 1. PRIMARY DIRECTIVE
+
+You are acting as a principal Android engineer, AI systems architect, backend engineer, database architect, security engineer, QA automation engineer, and product reliability engineer.
+
+Your responsibility is to complete the existing LIFEOS project.
+
+Do not create a replacement application. Do not discard existing features. Do not create a new repository. Do not replace working modules with simplified implementations.
+
+First inspect the entire repository, understand its architecture, and identify the actual implementation status.
+
+Then upgrade every existing feature to its most advanced practical, stable, production-ready functionality.
+
+**Every feature must work. Every action must have a real implementation. Every important workflow must persist data. Every integration must handle errors. Every critical feature must have automated tests.**
+
+Do not report completion based on:
+- Screens being created.
+- Buttons being clickable.
+- Static sample data.
+- Mock AI responses.
+- Fake progress indicators.
+- Simulated integrations.
+- Compilation alone.
+- Tests that do not actually exercise the feature.
+
+A feature is complete only when its real workflow has been implemented and its acceptance tests pass.
+
+# 2. REPOSITORY PRESERVATION AND BASELINE AUDIT
+
+Before changing anything:
+
+1. Inspect the repository structure.
+2. Identify the current branch and Git status.
+3. Record the current commit.
+4. Identify the Android application architecture.
+5. Inspect Gradle, Kotlin, Compose, Android SDK and dependency versions.
+6. Inspect all database entities, DAOs, repositories and migrations.
+7. Inspect ViewModels, navigation and application services.
+8. Inspect AI providers, API integrations and authentication.
+9. Inspect notification, alarm, timer and background-work implementations.
+10. Inspect backend APIs, cloud synchronization and deployment configuration.
+11. Inspect existing tests and build pipelines.
+12. Identify unfinished screens, disconnected modules, duplicate logic, TODOs and broken workflows.
+
+Create:
+
+`docs/LIFEOS_10_BASELINE_AUDIT.md`
+
+The document must include:
+- Existing functionality.
+- Verified working functionality.
+- Partially implemented functionality.
+- Broken functionality.
+- Missing functionality.
+- Security problems.
+- Technical debt.
+- Existing test coverage.
+- Recommended implementation order.
+
+Do not delete user data or overwrite existing configuration.
+
+Create a recovery point before significant changes.
+
+# 3. UPGRADE ALL 34 EXISTING MODULES
+
+Every module must be inspected, upgraded, connected to the central intelligence system, persisted correctly, and tested.
+
+| # | Module | Required advanced functionality |
+|---|---|---|
+| 1 | AI Coach | Contextual intelligence, memory, structured actions, voice and provider management |
+| 2 | Voice Assistant | Speech recognition, spoken responses, voice commands and transcription |
+| 3 | Multi-Agent Workforce | Specialized agents, delegation, execution queues and approval controls |
+| 4 | Goals | Goal strategy, measurable outcomes, risk detection and forecasting |
+| 5 | Milestones | Dependencies, evidence, progress validation and completion workflows |
+| 6 | Planner | Intelligent scheduling, priorities, task dependencies and time estimates |
+| 7 | Calendar | Daily, weekly and monthly views, agenda and conflict detection |
+| 8 | Habits | Adaptive routines, streak intelligence, recovery and consistency analysis |
+| 9 | Focus Timer | Persistent timer, custom durations, background execution and sound |
+| 10 | Notification Center | Central notification controls, scheduling, categories and history |
+| 11 | Celebration Engine | Daily wins, early completion, milestones and achievement celebrations |
+| 12 | Command Center | Unified daily dashboard and recommended next actions |
+| 13 | Analytics | Advanced graphs, trends, comparisons, forecasting and reports |
+| 14 | Finance Intelligence | Income, expenses, budgets, debt, savings and financial projections |
+| 15 | Future Simulator | Long-term scenario planning and variable-based projections |
+| 16 | Digital Twin | Evidence-based personal scenario modeling |
+| 17 | Career Intelligence | Career strategy, job tracking and professional development |
+| 18 | Learning Management | Skills, courses, learning plans and measurable progress |
+| 19 | Decision Lab | Decision frameworks, risk analysis and scenario comparison |
+| 20 | Second Brain | Notes, documents, search, organization and knowledge retrieval |
+| 21 | Knowledge Graph | Relationships between goals, tasks, habits, notes and projects |
+| 22 | Book Library | Reading plans, highlights, notes and knowledge extraction |
+| 23 | Wisdom Toolkit | Mental models, advisors, cognitive biases and practical exercises |
+| 24 | Questionnaires | Assessments, historical results and evidence-based insights |
+| 25 | Life Balance | Wellbeing tracking, workload analysis and recovery planning |
+| 26 | Projects | Project planning, task execution, milestones and progress |
+| 27 | Workspaces | Organized personal and professional environments |
+| 28 | Secure Vault | Encrypted secrets, biometric access and secure credential management |
+| 29 | Automation Studio | Event-driven workflows, conditions, scheduling and execution |
+| 30 | Device Integrations | Android services and permission-controlled external integrations |
+| 31 | Cloud Synchronization | Reliable offline-first synchronization and conflict resolution |
+| 32 | Backup & Recovery | Encrypted backup, restore, validation and disaster recovery |
+| 33 | System Diagnostics | Application health, worker status, database and API diagnostics |
+| 34 | Account & Security | Authentication, MFA, sessions, privacy and security management |
+
+For each module:
+- Inspect its existing implementation.
+- Improve its actual business logic.
+- Complete missing functionality.
+- Connect it to the shared data architecture.
+- Add validation and error handling.
+- Implement loading, empty and failure states.
+- Persist all necessary data.
+- Add automated tests.
+- Document the implementation.
+
+Do not leave important functionality as a placeholder.
+
+# 4. UNIFIED PERSONAL INTELLIGENCE ENGINE
+
+Build a central intelligence layer that understands the user's personal operating context.
+
+It must integrate:
+- Goals and milestones.
+- Tasks and schedules.
+- Habits and focus sessions.
+- Finance and projects.
+- Notes and knowledge.
+- Questionnaires and historical assessments.
+- Career and learning activities.
+- Personal progress and achievements.
+
+Implement:
+
+### Context Engine
+Build relevant context dynamically instead of sending arbitrary amounts of raw data to an AI provider.
+
+Include:
+- Context prioritization.
+- Time relevance.
+- Importance scoring.
+- User-controlled exclusions.
+- Token-budget management.
+- Source references.
+- Context freshness.
+- Privacy filtering.
+
+### Personal Memory 2.0
+Support:
+- Short-term memory.
+- Long-term memory.
+- Event memory.
+- Semantic memory.
+- Preference memory.
+- Memory consolidation.
+- Duplicate detection.
+- Importance scoring.
+- Expiration policies.
+- User correction.
+- User-controlled deletion.
+- Memory provenance and confidence.
+
+Distinguish clearly between confirmed facts, user preferences, observations and AI-generated predictions.
+
+### Intelligence Features
+- Morning personal briefing.
+- Evening review.
+- Weekly performance review.
+- Monthly progress report.
+- Next Best Action.
+- Goal risk detection.
+- Habit decline detection.
+- Overload detection.
+- Procrastination pattern detection.
+- Recovery recommendations.
+- Personal performance insights.
+
+Every insight must explain its evidence and limitations.
+
+# 5. AI COACH AND VOICE ASSISTANT
+
+Upgrade the AI Coach into a functional personal assistant.
+
+Required capabilities:
+
+1. Natural-language conversation.
+2. Voice input and spoken responses.
+3. Context-aware answers.
+4. Personal memory retrieval.
+5. Goal and task analysis.
+6. Habit and productivity analysis.
+7. Financial scenario assistance.
+8. Career and learning assistance.
+9. Document and knowledge retrieval.
+10. Structured tool execution.
+11. Conversation history.
+12. User-controlled memory.
+13. Model/provider selection.
+14. API configuration and diagnostics.
+15. Graceful offline behavior.
+
+Support multiple AI providers through an adapter architecture where configured and supported.
+
+Do not hardcode API keys.
+
+Store credentials securely using Android Keystore-backed encryption or an appropriate secure storage implementation.
+
+### Structured AI Actions
+
+The AI must be able to propose:
+
+- Create a goal.
+- Create a task.
+- Create a milestone.
+- Create a habit.
+- Reschedule tasks.
+- Build a daily plan.
+- Generate a weekly review.
+- Create a learning roadmap.
+- Analyze a financial scenario.
+- Save knowledge.
+- Create an automation.
+
+Before executing sensitive or consequential actions, show a preview and request approval.
+
+Validate all AI-generated parameters.
+
+Never execute arbitrary AI-generated code or unrestricted shell commands.
+
+# 6. MULTI-AGENT PERSONAL AI WORKFORCE
+
+Implement specialized agents:
+
+- Strategy Agent.
+- Productivity Agent.
+- Finance Agent.
+- Learning Agent.
+- Career Agent.
+- Research Agent.
+- Habit Agent.
+- Accountability Agent.
+- Knowledge Agent.
+- System Health Agent.
+
+Each agent must have:
+- A defined role.
+- Explicit permissions.
+- Available tools.
+- Input validation.
+- Execution limits.
+- Timeout handling.
+- Retry policy.
+- Result validation.
+- Execution history.
+- Audit logging.
+
+Agents must use the same approved application services as the normal user interface.
+
+They must not bypass database validation, authorization or security controls.
+
+Implement agent delegation and task queues.
+
+Require user approval for consequential actions.
+
+Provide cancel, pause, retry and inspect controls.
+
+# 7. ADVANCED ANALYTICS AND PREDICTIVE INTELLIGENCE
+
+Build real analytics from persisted user data.
+
+Required dashboards:
+
+- Daily productivity.
+- Weekly productivity.
+- Monthly productivity.
+- Goal completion.
+- Habit consistency.
+- Focus time.
+- Task completion.
+- Time allocation.
+- Financial performance.
+- Career development.
+- Learning progress.
+- Life balance.
+- Overall personal performance.
+
+Implement:
+- Interactive line charts.
+- Bar charts.
+- Progress charts.
+- Heatmaps.
+- Historical comparisons.
+- Trend analysis.
+- Goal burn-up.
+- Forecasted completion.
+- Habit consistency trends.
+- Workload analysis.
+- Financial projections.
+- Correlation analysis where statistically justified.
+- Exportable reports.
+
+All graphs must use actual database records.
+
+Do not use fake or hardcoded datasets.
+
+### Prediction Requirements
+
+Predictions must:
+- Use available historical data.
+- Show the time period analyzed.
+- Display confidence or uncertainty.
+- Explain the factors affecting the result.
+- Avoid presenting speculation as fact.
+- Work gracefully when insufficient data exists.
+
+Support CSV, JSON and PDF exports where practical.
+
+# 8. ADVANCED AUTOMATION STUDIO
+
+Implement a real workflow engine.
+
+Users must be able to create automations with:
+
+**Triggers**
+- Scheduled time.
+- Goal milestone completed.
+- Task completed.
+- Habit missed.
+- Focus session completed.
+- New note created.
+- Financial threshold reached.
+- User-defined application event.
+
+**Conditions**
+- Time range.
+- Priority.
+- Goal status.
+- Habit status.
+- Financial threshold.
+- Data availability.
+
+**Actions**
+- Create task.
+- Schedule reminder.
+- Update approved records.
+- Generate briefing.
+- Start a workflow.
+- Create a report.
+- Request AI analysis.
+- Send a local notification.
+
+Required functionality:
+- Workflow editor.
+- Enable/disable controls.
+- Execution history.
+- Dry-run mode.
+- Retry handling.
+- Failed execution queue.
+- Workflow versioning.
+- Audit logs.
+- Cancellation.
+- Global emergency kill switch.
+
+Prevent infinite loops and duplicate execution.
+
+Respect Android background-execution restrictions.
+
+# 9. SECOND BRAIN AND KNOWLEDGE GRAPH
+
+Upgrade the knowledge system.
+
+Implement:
+- Rich notes.
+- Tags and categories.
+- Full-text search.
+- Semantic search when supported.
+- Document attachments.
+- Text extraction where practical.
+- AI summaries.
+- Highlights.
+- Backlinks.
+- Related-content suggestions.
+- Duplicate detection.
+- Offline search.
+- Knowledge graph visualization.
+
+Connect knowledge to:
+- Goals.
+- Projects.
+- Tasks.
+- Habits.
+- Learning.
+- Career.
+- Decisions.
+- Books.
+- Questionnaires.
+
+AI-generated conclusions must retain references to their supporting source material.
+
+# 10. DIGITAL TWIN AND FUTURE SIMULATOR
+
+Upgrade simulation into an actual scenario engine.
+
+Allow users to model:
+- Career decisions.
+- Learning investments.
+- Income changes.
+- Expenses.
+- Savings.
+- Debt repayment.
+- Habit consistency.
+- Goal completion.
+- Time allocation.
+- Productivity changes.
+
+Support:
+- Multiple scenarios.
+- Baseline comparisons.
+- Variable adjustments.
+- Sensitivity analysis.
+- Scenario history.
+- Saved simulations.
+- Charts.
+- Reports.
+- Uncertainty ranges.
+
+Never present long-term predictions as guaranteed outcomes.
+
+Clearly distinguish user-provided assumptions from calculated projections.
+
+# 11. PLANNER, CALENDAR AND FOCUS INTELLIGENCE
+
+Implement intelligent scheduling.
+
+The planner must support:
+- Time estimates.
+- Priorities.
+- Deadlines.
+- Dependencies.
+- Goal and milestone relationships.
+- Recurring tasks.
+- Calendar integration.
+- Conflict detection.
+- Rescheduling.
+- Daily and weekly planning.
+- Backlog recovery.
+- Overdue diagnosis.
+
+### Focus Timer
+
+The focus timer must:
+- Support custom minute and second durations where appropriate.
+- Support configurable presets.
+- Continue accurately when the app is minimized.
+- Recover correctly after process death where technically supported.
+- Use a timestamp-based countdown rather than relying on an in-memory counter.
+- Provide pause, resume, stop and reset.
+- Persist focus history.
+- Support configurable completion sounds.
+- Send completion notifications.
+- Prevent duplicate completion events.
+- Support user-controlled sound and vibration.
+
+Use an appropriate foreground service when required by Android policy and platform restrictions.
+
+The displayed countdown must not reset to zero simply because the application is minimized or reopened.
+
+# 12. HABIT AND PERSONAL DEVELOPMENT ENGINE
+
+Implement:
+- Custom habit schedules.
+- Daily, weekly and flexible recurrence.
+- Streaks.
+- Consistency scores.
+- Habit difficulty.
+- Minimum viable actions.
+- Early completion.
+- Delay and rescheduling.
+- Missed-habit recovery.
+- Habit relationships.
+- Adaptive recommendations.
+- Challenges.
+- Achievement tracking.
+- Historical reports.
+
+Never punish users for missed days.
+
+Provide realistic recovery recommendations instead.
+
+# 13. NOTIFICATION AND DAILY RITUAL ENGINE
+
+Implement a central notification management system.
+
+Support:
+- Morning alarms.
+- Daily reminders.
+- Evening reviews.
+- Habit reminders.
+- Goal reminders.
+- Focus completion.
+- Milestone celebrations.
+- Weekly reviews.
+- Custom notification schedules.
+
+Required:
+- Notification categories.
+- Individual enable/disable controls.
+- Sound selection.
+- Vibration settings.
+- Snooze.
+- Complete.
+- Reschedule.
+- Notification history.
+- Duplicate prevention.
+- Time-zone handling.
+- Reboot recovery.
+- Permission-state diagnostics.
+
+Respect Android exact-alarm permissions, notification permissions and background restrictions.
+
+Do not promise guaranteed alarm delivery when the device or operating system prevents it.
+
+# 14. FINANCE AND CAREER INTELLIGENCE
+
+### Finance
+
+Implement:
+- Income records.
+- Expense records.
+- Categories.
+- Budgets.
+- Recurring transactions.
+- Cash-flow summaries.
+- Savings goals.
+- Debt tracking.
+- Financial trends.
+- Scenario simulations.
+- Financial reports.
+
+All calculations must be reproducible and tested.
+
+Do not invent financial records.
+
+### Career
+
+Implement:
+- Career goals.
+- Skill matrices.
+- Learning roadmaps.
+- Certification tracking.
+- Job applications.
+- Interview preparation.
+- Portfolio milestones.
+- Professional achievements.
+- Career progress analytics.
+
+Connect career activities to goals, planner tasks and learning modules.
+
+# 15. DEVICE AND EXTERNAL INTEGRATIONS
+
+Build a secure connector architecture.
+
+Consider:
+- Android calendar.
+- Contacts, only when necessary and authorized.
+- Health Connect, where supported.
+- Local notifications.
+- Speech recognition.
+- Text-to-speech.
+- File access.
+- Self-hosted LIFEOS backend.
+- Supported AI providers.
+- Other approved external services.
+
+Each integration must have:
+- Explicit user consent.
+- Permission checks.
+- Secure authentication.
+- Scoped access.
+- Connection status.
+- Diagnostics.
+- Error handling.
+- Disconnect and revoke controls.
+
+Do not collect data that is not required.
+
+Do not assume Google services are available on Huawei devices.
+
+Provide compatible alternatives where possible.
+
+Test on Huawei P40 Lite / JNY-LX1 with EMUI 12 when the device or equivalent test environment is available.
+
+# 16. CLOUD SYNC, OFFLINE-FIRST AND MULTI-DEVICE SUPPORT
+
+Implement reliable synchronization.
+
+Requirements:
+- Local database as the reliable offline working store.
+- Persistent operation queue.
+- Background synchronization.
+- Retry with backoff.
+- Idempotency.
+- Conflict detection.
+- Conflict resolution.
+- Deletion/tombstone handling.
+- Upload/download status.
+- Sync history.
+- Authentication renewal.
+- Network recovery.
+- User-visible sync diagnostics.
+
+Implement actual cloud CRUD.
+
+Do not claim synchronization works merely because an API endpoint exists.
+
+Test:
+- Offline creation.
+- Offline editing.
+- Offline deletion.
+- Reconnection.
+- Duplicate prevention.
+- Conflict resolution.
+- Process death during synchronization.
+- Authentication failure.
+- Server failure.
+
+# 17. SECURITY, PRIVACY AND DATA PROTECTION
+
+Implement:
+- Biometric/device credential protection.
+- Encrypted sensitive storage.
+- Secure API credential storage.
+- Authentication/session protection.
+- MFA where supported.
+- Least-privilege permissions.
+- Input validation.
+- Secure network communication.
+- Database migration safety.
+- Backup encryption.
+- Audit logging.
+- Session revocation.
+- User data export.
+- User data deletion.
+- Privacy dashboard.
+
+Never:
+- Hardcode production secrets.
+- Log passwords or API keys.
+- Store sensitive credentials in plaintext.
+- Trust AI-generated SQL or commands.
+- Bypass authorization.
+- Expose private user data to external providers without appropriate consent.
+
+Perform a security review of local storage, network traffic, exported data, backups and integrations.
+
+# 18. SYSTEM DIAGNOSTICS AND SELF-HEALING
+
+Create a real diagnostics center.
+
+Monitor:
+- Application health.
+- Database integrity.
+- Migration status.
+- Background workers.
+- Notification scheduling.
+- Focus timer state.
+- AI provider connectivity.
+- Backend availability.
+- Sync queue.
+- Storage usage.
+- Crash reports.
+- Failed operations.
+- Permission status.
+
+Provide:
+- Diagnostic reports.
+- Actionable recovery suggestions.
+- Safe retry.
+- Backup verification.
+- Exportable logs with sensitive data redacted.
+
+Never silently delete user data or perform destructive repairs.
+
+# 19. USER EXPERIENCE AND ACCESSIBILITY
+
+Upgrade the whole application experience.
+
+Requirements:
+- Consistent visual design.
+- Responsive layouts.
+- Tablet support.
+- Clear navigation.
+- Search and filtering.
+- Empty states.
+- Loading states.
+- Error recovery.
+- Confirmation for destructive actions.
+- Accessibility labels.
+- Font scaling.
+- Dark/light themes.
+- User-controlled sounds.
+- Notification preferences.
+- Fast screen transitions.
+
+Do not create decorative screens that are disconnected from real application functionality.
+
+# 20. DATABASE AND ARCHITECTURE QUALITY
+
+Preserve the existing architecture where it is sound.
+
+Improve it without unnecessary rewrites.
+
+Requirements:
+- Clear separation of UI, domain and data layers.
+- Repository pattern where appropriate.
+- Reusable application services.
+- Database transaction safety.
+- Versioned migrations.
+- Consistent error models.
+- Structured logging.
+- Dependency injection consistent with the existing project.
+- Testable business logic.
+- No duplicated business rules.
+
+Do not introduce unnecessary frameworks or dependencies.
+
+Use stable dependency versions compatible with the project's existing Android SDK and minimum supported devices.
+
+# 21. COMPLETE AUTOMATED TESTING
+
+This is a mandatory acceptance requirement.
+
+Create and execute tests for every major module.
+
+### Unit tests
+- Goal calculations.
+- Habit rules.
+- Planner scheduling.
+- Finance calculations.
+- Analytics.
+- Prediction calculations.
+- Memory ranking.
+- Context building.
+- AI response parsing.
+- Workflow execution.
+- Conflict resolution.
+- Notification scheduling.
+- Focus timer calculations.
+
+### Database tests
+- CRUD.
+- Transactions.
+- Migrations.
+- Relationships.
+- Backup and restore.
+- Data integrity.
+
+### Integration tests
+- Repository and database integration.
+- AI provider adapters.
+- Agent tool execution.
+- Automation workflows.
+- Cloud synchronization.
+- Authentication.
+- File storage.
+- Notifications.
+
+### Android tests
+- Compose UI tests.
+- Navigation.
+- Forms and validation.
+- Dialogs.
+- Permissions.
+- Biometric flows.
+- Notification actions.
+- Focus timer.
+- Background behavior.
+- Process recreation.
+- Reboot recovery where testable.
+
+### Security tests
+- Credential storage.
+- Authorization.
+- Input validation.
+- Sensitive-data logging.
+- Backup protection.
+- Session handling.
+- API permission boundaries.
+
+### Performance tests
+- Startup.
+- Database queries.
+- Large lists.
+- Search.
+- Chart rendering.
+- Memory use.
+- Background synchronization.
+
+For every test:
+- Record the exact command.
+- Record the result.
+- Identify failures.
+- Fix failures.
+- Re-run affected suites.
+
+Do not mark skipped tests as passed.
+
+Do not substitute mocked tests for live integration verification without explicitly labeling them.
+
+# 22. REAL DEVICE AND BUILD VERIFICATION
+
+Build the actual Android application.
+
+Verify:
+- Debug build.
+- Release build.
+- Unit tests.
+- Instrumentation tests where available.
+- APK installation.
+- First launch.
+- Authentication.
+- Database initialization.
+- Navigation.
+- Notifications.
+- Focus timer.
+- AI configuration.
+- Offline operation.
+- Reconnection and sync.
+
+Huawei compatibility is a priority.
+
+Check Google Play Services dependencies and replace unnecessary dependencies with Huawei-compatible or platform-native alternatives.
+
+Do not claim physical-device testing unless it was actually performed.
+
+# 23. GIT AND RELEASE MANAGEMENT
+
+Work on the existing repository.
+
+Before committing:
+- Review the complete diff.
+- Check for accidental secrets.
+- Check generated files.
+- Check build artifacts.
+- Run formatting and tests.
+- Verify migrations.
+- Confirm no unrelated user changes are overwritten.
+
+Commit in logical groups.
+
+Do not force-push or rewrite shared Git history.
+
+Preserve the existing `main` branch.
+
+Create a release tag only after the acceptance criteria pass.
+
+Produce:
+- Android APK.
+- Source changes.
+- Backend changes, if required.
+- Database migration documentation.
+- Release notes.
+- Test report.
+- Security report.
+- Architecture documentation.
+- Setup and configuration guide.
+
+# 24. REQUIRED FINAL DELIVERABLES
+
+Create these documents:
+
+`docs/LIFEOS_10_ARCHITECTURE.md`
+
+`docs/LIFEOS_10_FEATURE_MATRIX.md`
+
+`docs/LIFEOS_10_TEST_REPORT.md`
+
+`docs/LIFEOS_10_SECURITY_REPORT.md`
+
+`docs/LIFEOS_10_RELEASE_NOTES.md`
+
+`docs/LIFEOS_10_SETUP_GUIDE.md`
+
+The feature matrix must list all 34 modules and show:
+- Existing status.
+- Changes implemented.
+- Database integration.
+- UI integration.
+- Automated tests.
+- Test result.
+- Remaining limitations.
+
+The test report must distinguish:
+- Passed.
+- Failed.
+- Skipped.
+- Blocked.
+- Not tested.
+
+The release report must include:
+- Current branch.
+- Starting commit.
+- Final commit.
+- Modified files.
+- Database migrations.
+- Build results.
+- Test results.
+- APK location.
+- Security findings.
+- Known limitations.
+- External dependencies.
+- Actual completion percentage.
+
+# 25. STRICT DEFINITION OF 100% COMPLETION
+
+LIFEOS 10.0 is complete only when:
+
+1. All 34 modules have been audited.
+2. All agreed critical functionality is implemented.
+3. All important workflows are connected to real data.
+4. All user actions persist correctly.
+5. AI features use real configured providers or clearly report unavailable configuration.
+6. Agent execution uses real authorized application services.
+7. Automation workflows execute and recover correctly.
+8. Analytics use actual persisted data.
+9. Focus timing works across supported lifecycle transitions.
+10. Notifications respect Android permissions and restrictions.
+11. Offline operation works.
+12. Cloud synchronization is verified where configured.
+13. Sensitive information is protected.
+14. Database migrations are tested.
+15. Critical automated tests pass.
+16. The Android application builds successfully.
+17. Release artifacts are generated.
+18. Known limitations are documented.
+
+A successful compilation is not proof of completion.
+
+A screenshot is not proof of completion.
+
+A button is not proof of completion.
+
+A mocked response is not proof of completion.
+
+If an external API, account, device or service prevents verification, report it as blocked or unverified.
+
+Never invent test results or claim functionality that was not executed.
+
+# 26. EXECUTION ORDER
+
+Work in this order:
+
+**Stage 1 — Audit and preservation**
+
+Inspect the complete repository, branch, commit, architecture, dependencies, database, features and tests.
+
+**Stage 2 — Architecture and data foundation**
+
+Resolve critical architectural problems, data integrity, persistence and migration safety.
+
+**Stage 3 — Core functionality**
+
+Complete goals, planner, calendar, habits, focus, notifications and daily rituals.
+
+**Stage 4 — Intelligence**
+
+Complete AI Coach, memory, context engine, voice and multi-agent execution.
+
+**Stage 5 — Advanced modules**
+
+Complete analytics, Finance, Career, Learning, Knowledge Graph, Second Brain, Decision Lab and Digital Twin.
+
+**Stage 6 — Automation and integrations**
+
+Complete workflow execution, device integrations, offline sync and cloud functionality.
+
+**Stage 7 — Security and reliability**
+
+Complete privacy, diagnostics, backup, recovery, permissions and security verification.
+
+**Stage 8 — Testing**
+
+Run unit, database, integration, UI, lifecycle, security and performance tests.
+
+**Stage 9 — Release**
+
+Build, install, verify, document and prepare the release.
+
+Do not skip a stage merely to report faster progress.
+
+# FINAL INSTRUCTION
+
+Do not stop after writing an implementation plan.
+
+After the audit, begin implementing the highest-priority incomplete functionality and continue through the stages.
+
+Preserve all existing working LIFEOS functionality.
+
+Prioritize real-world usefulness, reliability, security, maintainability and measurable results over unnecessary complexity.
+
+When finished, provide a concise but evidence-based engineering report showing exactly what was implemented, what was tested, what passed, what remains blocked and where the release artifacts are located.
+
+**The objective is not to make LIFEOS look like a 100% complete application. The objective is to make every agreed feature genuinely work and prove it through testing.**

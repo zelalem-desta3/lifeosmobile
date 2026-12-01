@@ -74,7 +74,7 @@ class AgentAndOrchestrationTest {
             privacy = IntelligencePrivacyConfig(),
             perms = perms,
         )
-        assertEquals(8, res.plan.contributions.size)
+        assertEquals(AgentId.entries.size, res.plan.contributions.size)
         assertFalse(res.plan.usedGemini)
         // With maxToolsPerAgentRun=1, second tool calls hit execution limit cleanly
         val limitedCalls = res.plan.contributions.flatMap { it.toolCalls }.filter { it.outputSummary == "Execution limit reached" }

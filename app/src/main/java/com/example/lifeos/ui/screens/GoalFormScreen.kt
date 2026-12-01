@@ -68,18 +68,19 @@ fun GoalFormScreen(
         topBar = {
             LifeosTopBar(
                 title = if (existing == null) "New Goal" else "Edit Goal",
+                subtitle = "Define outcome, timeline & motivation",
                 onBack = onBack,
             )
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosScrollScreen {
+            LifeosScrollScreen(maxContentWidth = 840.dp) {
                 if (error != null) {
                     LifeosCard(backgroundColor = c.badBg, accentBorder = c.bad) {
                         Text(error ?: "", color = c.badText)
                     }
                 }
-                LifeosCard {
+                LifeosCard(stripeColor = c.accent) {
                     Eyebrow("Core identity")
                     LifeosTextField(
                         value = title,

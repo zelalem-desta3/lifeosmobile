@@ -35,6 +35,7 @@ import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
+import com.example.lifeos.ui.components.LifeosSearchBar
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
 import com.example.lifeos.ui.components.MutedText
@@ -78,9 +79,15 @@ fun WisdomScreen(
 
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Wisdom Toolkit", onBack = onBack) },
+        topBar = {
+            LifeosTopBar(
+                title = "Wisdom Toolkit",
+                subtitle = "Thinkers, mental models, biases & fear setting",
+                onBack = onBack,
+            )
+        },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -91,17 +98,17 @@ fun WisdomScreen(
             }
 
             if (selectedTab in listOf("Mental Models", "Biases")) {
-                LifeosTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    label = "Filter ${selectedTab.lowercase()}",
+                LifeosSearchBar(
+                    query = search,
+                    onQueryChange = { search = it },
+                    placeholder = "Filter ${selectedTab.lowercase()}…",
                     testTag = "wisdom_search_input",
                 )
             }
 
             when (selectedTab) {
                 "Advisors" -> {
-                    LifeosCard(accentBorder = c.accentDim) {
+                    LifeosCard(accentBorder = c.accentDim, stripeColor = c.accent) {
                         val active = w.advisors.firstOrNull { it.id == selectedAdvisorId } ?: w.advisors.firstOrNull()
                         Eyebrow("CONSULT A THINKER")
                         if (active != null) {
@@ -147,9 +154,11 @@ fun WisdomScreen(
                         }
                     }
                     w.advisors.forEach { adv ->
+                        val isSel = adv.id == selectedAdvisorId
                         LifeosCard(
                             onClick = { selectedAdvisorId = adv.id; advisorReply = null },
-                            accentBorder = if (adv.id == selectedAdvisorId) c.accent else c.line,
+                            accentBorder = if (isSel) c.accent else c.line,
+                            stripeColor = if (isSel) c.accent else null,
                             testTag = "advisor_card_${adv.id}",
                         ) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

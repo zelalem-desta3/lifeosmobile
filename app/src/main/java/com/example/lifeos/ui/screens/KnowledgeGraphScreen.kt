@@ -16,6 +16,9 @@ import androidx.compose.material.icons.outlined.AddLink
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,12 +52,16 @@ import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
+import com.example.lifeos.ui.components.LifeosSearchBar
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.MetricTile
+import com.example.lifeos.ui.components.ModuleIconBadge
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.QuietBtn
 import com.example.lifeos.ui.components.SecondaryBtn
+import com.example.lifeos.ui.components.SectionHeader
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
@@ -112,18 +119,55 @@ fun KnowledgeGraphScreen(
 
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Personal Knowledge Graph", onBack = onBack) },
+        topBar = {
+            LifeosTopBar(
+                title = "Personal Knowledge Graph",
+                subtitle = "${allNodes.size} indexed records · ${resolvedEdges.size} links",
+                onBack = onBack,
+            )
+        },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile(
+                    label = "Nodes",
+                    value = "${allNodes.size}",
+                    icon = Icons.Outlined.Hub,
+                    accentColor = c.accent,
+                    modifier = Modifier.weight(1f),
+                )
+                MetricTile(
+                    label = "Links",
+                    value = "${resolvedEdges.size}",
+                    icon = Icons.Outlined.Link,
+                    accentColor = c.info,
+                    modifier = Modifier.weight(1f),
+                )
+                MetricTile(
+                    label = "Matches",
+                    value = "${matchingNodes.size}",
+                    icon = Icons.Outlined.ManageSearch,
+                    accentColor = c.accent,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
             LifeosCard(accentBorder = c.accentDim) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Eyebrow("LOCAL-FIRST ROOM KNOWLEDGE GRAPH")
-                    StatusPill("${allNodes.size} nodes · ${resolvedEdges.size} links", "accent")
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ModuleIconBadge(icon = Icons.Outlined.Hub)
+                    Column(Modifier.weight(1f)) {
+                        Eyebrow("LOCAL-FIRST ROOM KNOWLEDGE GRAPH")
+                        Text("Semantic index across 11 modules", style = MaterialTheme.typography.titleSmall, color = c.text)
+                    }
+                    StatusPill("${allNodes.size} · ${resolvedEdges.size}", "accent")
                 }
-                LifeosTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    label = "Global & semantic search across 11 record types",
+                LifeosSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
                     placeholder = "Search goals, milestones, tasks, books, notes, skills…",
                     testTag = "kg_search_input",
                 )
@@ -169,7 +213,7 @@ fun KnowledgeGraphScreen(
             }
 
             if (focusNode != null) {
-                LifeosCard(accentBorder = c.accent, testTag = "kg_selected_card") {
+                LifeosCard(accentBorder = c.accent, stripeColor = c.accent, elevated = true, testTag = "kg_selected_card") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         StatusPill(focusNode.type.label, "accent")
                         PrimaryBtn(
@@ -279,17 +323,19 @@ fun KnowledgeGraphScreen(
                 }
             }
 
-            Eyebrow("EXPLORE NODES (${matchingNodes.size})")
+            SectionHeader(title = "Explore Nodes", subtitle = "${matchingNodes.size} matching record(s)")
             if (matchingNodes.isEmpty()) {
                 EmptyState("No matching nodes", "Try another keyword or clear the node-type filter.")
             } else {
                 matchingNodes.forEach { node ->
+                    val isSelected = focusNode?.id == node.id
                     LifeosCard(
                         onClick = {
                             selectedNode = node
                             summaryText = null
                         },
-                        accentBorder = if (focusNode?.id == node.id) c.accent else c.line,
+                        accentBorder = if (isSelected) c.accent else c.line,
+                        stripeColor = if (isSelected) c.accent else null,
                         testTag = "kg_node_${node.id}",
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

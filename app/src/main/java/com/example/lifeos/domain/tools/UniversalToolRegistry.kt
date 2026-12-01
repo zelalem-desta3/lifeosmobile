@@ -5,6 +5,7 @@ import com.example.lifeos.data.db.KnowledgeEdgeEntity
 import com.example.lifeos.data.db.UniversalToolExecutionEntity
 import com.example.lifeos.data.repository.LifeosRepository
 import com.example.lifeos.domain.AgentPermissionConfig
+import com.example.lifeos.domain.AutonomyState
 import com.example.lifeos.domain.CareerObjective
 import com.example.lifeos.domain.Checkin
 import com.example.lifeos.domain.DataScope
@@ -25,7 +26,10 @@ import com.example.lifeos.domain.UniversalToolRequest
 import com.example.lifeos.domain.UniversalToolSpec
 import com.example.lifeos.domain.agent.AgentToolRegistry
 import com.example.lifeos.domain.ai.AiMemoryEngine
+import com.example.lifeos.domain.autonomy.AutonomyDecisionStatus
+import com.example.lifeos.domain.autonomy.AutonomyPolicyEngine
 import com.example.lifeos.domain.career.CareerLearningEngine
+import com.example.lifeos.domain.finance.FinanceIntelligenceEngine
 import com.example.lifeos.domain.isValidGoalDate
 import com.example.lifeos.domain.knowledge.KnowledgeGraphEngine
 import com.example.lifeos.domain.predictive.PredictiveEngine
@@ -274,6 +278,30 @@ class UniversalToolRegistry(private val repo: LifeosRepository) {
                 ToolParamSpec("note", "string", required = false),
             ),
         ),
+        UniversalToolSpec(
+            toolId = "project.summary",
+            name = "Execution Projects Summary",
+            description = "Summarizes active Execution Projects and milestone readiness.",
+            requiredScope = DataScope.GOALS,
+        ),
+        UniversalToolSpec(
+            toolId = "security.posture",
+            name = "Personal Security Posture",
+            description = "Audits vault lock, encryption, privacy scopes, and emergency kill switches.",
+            requiredScope = DataScope.ACHIEVEMENTS,
+        ),
+        UniversalToolSpec(
+            toolId = "automation.status",
+            name = "Automation & Autonomy Status",
+            description = "Reports enabled workflows, emergency switch, and execution stats.",
+            requiredScope = DataScope.TASKS,
+        ),
+        UniversalToolSpec(
+            toolId = "finance.health",
+            name = "Financial Health Command Center",
+            description = "Computes Financial Health Score, budgets, savings goals, debts, and anomalies.",
+            requiredScope = DataScope.FINANCE,
+        ),
     )
 
     fun getSpec(toolId: String): UniversalToolSpec? = specs.firstOrNull { it.toolId == toolId }
@@ -307,6 +335,7 @@ class UniversalToolRegistry(private val repo: LifeosRepository) {
         perms: AgentPermissionConfig = AgentPermissionConfig(),
         executionIdOverride: String? = null,
         extraWorkDelayMs: Long = 0L,
+        autonomyState: AutonomyState? = null,
     ): UniversalToolOutcome {
         val started = System.currentTimeMillis()
         val execId = executionIdOverride ?: UUID.randomUUID().toString()
@@ -360,6 +389,53 @@ class UniversalToolRegistry(private val repo: LifeosRepository) {
         val validationError = validateParams(spec, request.params)
         if (validationError != null) {
             return recordAndReturn("VALIDATION_FAILED", true, validationError, err = validationError)
+        }
+
+        if (autonomyState != null && spec.isWriteAction) {
+            val risk = AutonomyPolicyEngine.classifyToolRisk(spec.toolId)
+            val isBgCaller = request.callerType in listOf("AUTOMATION", "AGENT")
+            val isForegroundAssistant = request.callerType in listOf("COACH", "VOICE")
+            val isHighRisk = risk in setOf(
+                com.example.lifeos.domain.autonomy.AutonomyActionRisk.FINANCIAL,
+                com.example.lifeos.domain.autonomy.AutonomyActionRisk.SECURITY_OR_VAULT,
+                com.example.lifeos.domain.autonomy.AutonomyActionRisk.DESTRUCTIVE,
+                com.example.lifeos.domain.autonomy.AutonomyActionRisk.GOAL_OR_MAJOR_CREATE,
+            )
+            val decision = when {
+                autonomyState.emergencyStopped -> AutonomyPolicyEngine.evaluate(
+                    state = autonomyState,
+                    risk = risk,
+                    explicitUserConfirmed = request.confirmed,
+                    callerIsAutonomousBackground = true,
+                )
+                autonomyState.globalPaused && (isBgCaller || isForegroundAssistant) -> AutonomyPolicyEngine.evaluate(
+                    state = autonomyState,
+                    risk = risk,
+                    explicitUserConfirmed = request.confirmed,
+                    callerIsAutonomousBackground = true,
+                )
+                isForegroundAssistant && !isHighRisk && !spec.requiresConfirmationByDefault &&
+                    autonomyState.level != com.example.lifeos.domain.AutonomyLevel.LEVEL_0_OBSERVE ->
+                    com.example.lifeos.domain.autonomy.AutonomyDecision(
+                        AutonomyDecisionStatus.ALLOW_AUTOMATIC,
+                        "Permitted for user-initiated ${request.callerType} request.",
+                    )
+                else -> AutonomyPolicyEngine.evaluate(
+                    state = autonomyState,
+                    risk = risk,
+                    explicitUserConfirmed = request.confirmed,
+                    callerIsAutonomousBackground = isBgCaller,
+                )
+            }
+            when (decision.status) {
+                AutonomyDecisionStatus.BLOCKED_PAUSED_OR_STOPPED -> {
+                    return recordAndReturn("DENIED", false, decision.reason, err = decision.reason)
+                }
+                AutonomyDecisionStatus.REQUIRE_CONFIRMATION -> {
+                    return recordAndReturn("CONFIRMATION_REQUIRED", true, decision.reason)
+                }
+                AutonomyDecisionStatus.ALLOW_AUTOMATIC -> Unit
+            }
         }
 
         if (spec.requiresConfirmationByDefault && !request.confirmed) {
@@ -774,6 +850,40 @@ class UniversalToolRegistry(private val repo: LifeosRepository) {
                 )
                 repo.store.put("wellbeing_checkins", rec.id, rec)
                 "Logged wellbeing (Energy $energy/5, Stress $stress/5, Sleep ${sleep}h)." to mapOf("entryId" to rec.id)
+            }
+
+            "project.summary" -> {
+                val projects = repo.store.list<FeatureRecord>("execution_projects")
+                val active = projects.filter { !it.status.equals("Completed", ignoreCase = true) }
+                val summary = if (projects.isEmpty()) "No execution projects tracked."
+                else "${projects.size} projects (${active.size} active): ${active.take(4).joinToString { it.fields["title"].orEmpty().ifBlank { it.status } }}"
+                summary to mapOf("totalProjects" to projects.size.toString(), "activeProjects" to active.size.toString())
+            }
+
+            "security.posture" -> {
+                val autoKilled = repo.isAutomationEmergencyDisabled()
+                val geminiPresent = repo.secureStorage.getGeminiApiKey().isNotEmpty()
+                "Vault active; emergency kill=${if (autoKilled) "ENGAGED" else "clear"}; key=${if (geminiPresent) "encrypted" else "none"}." to
+                    mapOf("emergencyKilled" to autoKilled.toString(), "geminiKeyEncrypted" to geminiPresent.toString())
+            }
+
+            "automation.status" -> {
+                val wfs = repo.listAutomationWorkflows()
+                val killed = repo.isAutomationEmergencyDisabled()
+                val enabled = wfs.count { it.enabled && it.userPermitted }
+                "Automation ${if (killed) "STOPPED" else "ACTIVE"}: $enabled/${wfs.size} workflow(s) armed." to
+                    mapOf("totalWorkflows" to wfs.size.toString(), "armed" to enabled.toString())
+            }
+
+            "finance.health" -> {
+                val report = FinanceIntelligenceEngine.analyze(
+                    entries = repo.store.list("finance_entries"),
+                    budgets = repo.store.list("finance_budgets"),
+                    savingsGoals = repo.store.list("finance_savings"),
+                    debts = repo.store.list("finance_debts"),
+                    recurring = repo.store.list("finance_recurring"),
+                )
+                report.summaryText to mapOf("healthScore" to report.healthScore.toString(), "currency" to report.currency)
             }
 
             else -> throw IllegalArgumentException("Unhandled tool $toolId")

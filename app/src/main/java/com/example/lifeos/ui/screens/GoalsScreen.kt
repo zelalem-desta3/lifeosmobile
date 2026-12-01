@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,14 +31,17 @@ import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
-import com.example.lifeos.ui.components.LifeosTextField
+import com.example.lifeos.ui.components.LifeosSearchBar
+import com.example.lifeos.ui.components.MetricTile
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.ProgressBar
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.components.TitleText
 import com.example.lifeos.ui.navigation.Route
+import com.example.lifeos.ui.theme.JetBrainsMonoFamily
 import com.example.lifeos.ui.theme.LocalLifeosColors
+import com.example.lifeos.ui.theme.tabular
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
 
 @Composable
@@ -52,6 +57,14 @@ fun GoalsScreen(
     var filter by remember { mutableStateOf("active") }
     var search by remember { mutableStateOf("") }
 
+    val activeCount = remember(goals) { goals.count { it.status == "active" } }
+    val completedCount = remember(goals) { goals.count { it.status == "completed" } }
+    val healthyCount = remember(goals, tasks, checkins) {
+        goals.count { g ->
+            g.status == "active" && diagnoseGoal(g, tasks.filter { it.goalId == g.id }, checkins.filter { it.goalId == g.id }).healthy
+        }
+    }
+
     val filtered = remember(goals, filter, search) {
         goals.filter { g ->
             val matchStatus = when (filter) {
@@ -66,7 +79,7 @@ fun GoalsScreen(
         }
     }
 
-    LifeosScrollScreen {
+    LifeosScrollScreen(maxContentWidth = 840.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -81,11 +94,17 @@ fun GoalsScreen(
             )
         }
 
-        LifeosTextField(
-            value = search,
-            onValueChange = { search = it },
-            label = "Search goals",
-            placeholder = "Filter by title or category",
+        // Portfolio Bento KPI Summary
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricTile("Active", "$activeCount", icon = Icons.Outlined.Flag, accentColor = c.accent, modifier = Modifier.weight(1f))
+            MetricTile("Healthy", "$healthyCount/$activeCount", icon = Icons.Outlined.TrendingUp, accentColor = c.info, modifier = Modifier.weight(1f))
+            MetricTile("Completed", "$completedCount", icon = Icons.Outlined.CheckCircle, accentColor = c.accent, modifier = Modifier.weight(1f))
+        }
+
+        LifeosSearchBar(
+            query = search,
+            onQueryChange = { search = it },
+            placeholder = "Filter goals by title or category…",
             testTag = "goals_search_input",
         )
 
@@ -120,8 +139,15 @@ fun GoalsScreen(
                 val ownCheckins = checkins.filter { it.goalId == goal.id }
                 val diag = diagnoseGoal(goal, ownTasks, ownCheckins)
                 val pct = outcomePercent(goal)
+                val stripe = when {
+                    goal.status == "completed" -> c.accent
+                    !diag.healthy -> c.warn
+                    goal.priority == "critical" -> c.bad
+                    else -> c.info
+                }
                 LifeosCard(
                     onClick = { onNavigate(Route.GoalDetail(goal.id)) },
+                    stripeColor = stripe,
                     modifier = Modifier.testTag("goal_card_${goal.id}"),
                 ) {
                     Row(
@@ -138,7 +164,25 @@ fun GoalsScreen(
                             )
                         }
                     }
-                    Text(text = goal.title, style = MaterialTheme.typography.titleLarge, color = c.text)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = goal.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = c.text,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (pct != null) {
+                            Text(
+                                text = "${pct.toInt()}%",
+                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMonoFamily).tabular(),
+                                color = c.accent,
+                            )
+                        }
+                    }
                     goal.description?.takeIf { it.isNotBlank() }?.let {
                         MutedText(it.take(140))
                     }

@@ -107,6 +107,11 @@ class LifeosNineDelegate(
         perms: AgentPermissionConfig,
         geminiApiKey: String,
         geminiModel: String,
+        projects: List<com.example.lifeos.domain.FeatureRecord> = emptyList(),
+        decisions: List<com.example.lifeos.domain.DecisionRecord> = emptyList(),
+        executionOutcomes: List<com.example.lifeos.data.db.ExecutionOutcomeEntity> = emptyList(),
+        vaultLockEnabled: Boolean = false,
+        automationEmergencyDisabled: Boolean = false,
     ): ConsolidatedAgentPlan {
         val predictive = PredictiveEngine.evaluateAll(
             goals = goals,
@@ -121,6 +126,7 @@ class LifeosNineDelegate(
             skills = skills,
             roadmaps = roadmaps,
             careerObjectives = careerObjectives,
+            projects = projects,
         )
         val snapshot = AgentWorkspaceSnapshot(
             goals = goals,
@@ -137,6 +143,11 @@ class LifeosNineDelegate(
             skills = skills,
             roadmaps = roadmaps,
             predictiveReport = predictive,
+            projects = projects,
+            decisions = decisions,
+            executionOutcomes = executionOutcomes,
+            vaultLockEnabled = vaultLockEnabled,
+            automationEmergencyDisabled = automationEmergencyDisabled,
         )
         val res = MultiAgentOrchestrator.orchestrate(
             objective = objective,

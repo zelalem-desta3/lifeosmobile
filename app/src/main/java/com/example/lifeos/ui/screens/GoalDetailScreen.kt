@@ -3,7 +3,10 @@ package com.example.lifeos.ui.screens
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,7 +14,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -30,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
@@ -51,14 +59,16 @@ import com.example.lifeos.ui.components.DangerBtn
 import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
+import com.example.lifeos.ui.components.LifeosConfirmDialog
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.MetricTile
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.ProgressBar
 import com.example.lifeos.ui.components.SecondaryBtn
-import com.example.lifeos.ui.components.SectionHeading
+import com.example.lifeos.ui.components.SectionHeader
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.navigation.Route
 import com.example.lifeos.ui.theme.LocalLifeosColors
@@ -132,6 +142,7 @@ fun GoalDetailScreen(
     var evNote by remember { mutableStateOf("") }
     var checkinNext by remember { mutableStateOf("") }
     var showCompleteDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     var completionError by remember { mutableStateOf<String?>(null) }
     var aiReviewMsg by remember { mutableStateOf<String?>(null) }
     var remHour by remember { mutableStateOf("9") }
@@ -149,11 +160,12 @@ fun GoalDetailScreen(
         topBar = {
             LifeosTopBar(
                 title = goal.title,
+                subtitle = "${goal.category} · $lifecyclePct% lifecycle",
                 onBack = onBack,
                 actions = {
                     IconButton(
                         onClick = { onNavigate(Route.EditGoal(goal.id)) },
-                        modifier = Modifier.testTag("goal_detail_edit_icon"),
+                        modifier = Modifier.size(48.dp).testTag("goal_detail_edit_icon"),
                     ) {
                         Icon(Icons.Outlined.Edit, contentDescription = "Edit goal", tint = c.accent)
                     }
@@ -162,9 +174,9 @@ fun GoalDetailScreen(
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosScrollScreen {
-                // Header Summary & Pace Chart
-                LifeosCard {
+            LifeosScrollScreen(maxContentWidth = 840.dp) {
+                // Header Summary, Bento Metrics & Burn-Up
+                LifeosCard(elevated = true) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -175,11 +187,13 @@ fun GoalDetailScreen(
                     }
                     goal.description?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = c.text) }
                     goal.motivation?.let { MutedText("Why: $it") }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        MutedText("Lifecycle: $lifecyclePct% complete")
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MetricTile("Lifecycle", "$lifecyclePct%", accentColor = c.accent, modifier = Modifier.weight(1f))
+                        MetricTile("Streak", "${streak}d", accentColor = c.info, modifier = Modifier.weight(1f))
+                        MetricTile("Evidence", "${ownEvidence.size}", accentColor = c.warn, modifier = Modifier.weight(1f))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        MutedText("9-Stage Progress")
                         MutedText(burn.label)
                     }
                     ProgressBar(lifecyclePct / 100f)
@@ -190,7 +204,11 @@ fun GoalDetailScreen(
 
                 // Next Lifecycle Step
                 nextStep?.let { st ->
-                    LifeosCard(accentBorder = if (st.state == StageState.ATTENTION) c.warn else c.accentDim, backgroundColor = c.focusBg) {
+                    LifeosCard(
+                        accentBorder = if (st.state == StageState.ATTENTION) c.warn else c.accentDim,
+                        stripeColor = if (st.state == StageState.ATTENTION) c.warn else c.accent,
+                        backgroundColor = c.focusBg,
+                    ) {
                         Eyebrow("NEXT LIFECYCLE STAGE: ${st.label}")
                         Text(st.hint, style = MaterialTheme.typography.bodyLarge, color = c.text)
                     }
@@ -198,11 +216,11 @@ fun GoalDetailScreen(
 
                 // Diagnosis & Recovery Plan
                 if (!diag.healthy) {
-                    LifeosCard(accentBorder = c.warnLine) {
+                    LifeosCard(accentBorder = c.warnLine, stripeColor = c.warn, backgroundColor = c.warnBg) {
                         Eyebrow("Diagnosis & Recovery", color = c.warn)
                         diag.findings.forEach { f -> MutedText("• ${f.detail}") }
                         if (reschedulePreview.isNotEmpty()) {
-                            Text("Preview rescheduling ${reschedulePreview.size} overdue task(s) to upcoming days:", style = MaterialTheme.typography.bodyMedium, color = c.text)
+                            Text("Preview rescheduling ${reschedulePreview.size} overdue task(s):", style = MaterialTheme.typography.bodyMedium, color = c.text)
                             reschedulePreview.take(4).forEach { ch ->
                                 MutedText("→ ${ch.title} → ${ch.afterDueAt.take(10)}")
                             }
@@ -236,47 +254,80 @@ fun GoalDetailScreen(
                     }
                 }
 
-                // Milestones
-                SectionHeading("Milestones (${ownMilestones.size})")
+                // Visual Vertical Milestone Timeline
+                SectionHeader(
+                    title = "Milestone timeline (${ownMilestones.size})",
+                    subtitle = "${ownMilestones.count { it.completed }} completed",
+                )
                 LifeosCard {
-                    ownMilestones.forEach { m ->
+                    ownMilestones.forEachIndexed { idx, m ->
+                        val isLast = idx == ownMilestones.lastIndex
                         Row(
                             modifier = Modifier.fillMaxWidth().testTag("goal_milestone_${m.id}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 12.dp)
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(if (m.completed) c.accent else c.surface2)
+                                        .border(1.5.dp, if (m.completed) c.accent else c.line, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (m.completed) {
+                                        Icon(Icons.Outlined.Check, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                                if (!isLast) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(2.dp)
+                                            .height(26.dp)
+                                            .background(if (m.completed) c.accentDim else c.line),
+                                    )
+                                }
+                            }
                             Row(
                                 modifier = Modifier.weight(1f),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                IconButton(onClick = { scope.launch { vm.toggleMilestone(m) } }) {
-                                    Icon(
-                                        imageVector = if (m.completed) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-                                        contentDescription = "Toggle milestone ${m.title}",
-                                        tint = if (m.completed) c.accent else c.muted,
-                                    )
-                                }
-                                Column {
-                                    Text(
-                                        text = m.title,
-                                        color = if (m.completed) c.muted else c.text,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                    )
-                                    m.targetDate?.takeIf { it.isNotBlank() }?.let { dt ->
-                                        MutedText("Target: $dt")
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    IconButton(onClick = { scope.launch { vm.toggleMilestone(m) } }) {
+                                        Icon(
+                                            imageVector = if (m.completed) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                                            contentDescription = "Toggle milestone ${m.title}",
+                                            tint = if (m.completed) c.accent else c.muted,
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = m.title,
+                                            color = if (m.completed) c.muted else c.text,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                        m.targetDate?.takeIf { it.isNotBlank() }?.let { dt ->
+                                            MutedText("Target: $dt")
+                                        }
                                     }
                                 }
-                            }
-                            Row {
-                                IconButton(
-                                    onClick = { editingMilestone = m },
-                                    modifier = Modifier.testTag("goal_edit_milestone_${m.id}"),
-                                ) {
-                                    Icon(Icons.Outlined.Edit, contentDescription = "Edit milestone ${m.title}", tint = c.sub)
-                                }
-                                IconButton(onClick = { scope.launch { vm.deleteMilestone(m.id) } }) {
-                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete milestone", tint = c.bad)
+                                Row {
+                                    IconButton(
+                                        onClick = { editingMilestone = m },
+                                        modifier = Modifier.testTag("goal_edit_milestone_${m.id}"),
+                                    ) {
+                                        Icon(Icons.Outlined.Edit, contentDescription = "Edit milestone ${m.title}", tint = c.sub)
+                                    }
+                                    IconButton(onClick = { scope.launch { vm.deleteMilestone(m.id) } }) {
+                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete milestone", tint = c.bad)
+                                    }
                                 }
                             }
                         }
@@ -313,7 +364,7 @@ fun GoalDetailScreen(
                 }
 
                 // Tasks under Goal
-                SectionHeading("Tasks (${ownTasks.size})")
+                SectionHeader("Tasks (${ownTasks.size})")
                 LifeosCard {
                     ownTasks.forEach { t ->
                         val done = t.status == "completed"
@@ -363,7 +414,7 @@ fun GoalDetailScreen(
                 }
 
                 // Measured Evidence
-                SectionHeading("Evidence & Measurements (${ownEvidence.size})")
+                SectionHeader("Evidence & Measurements (${ownEvidence.size})")
                 LifeosCard {
                     ownEvidence.take(5).forEach { ev ->
                         Row(
@@ -412,7 +463,7 @@ fun GoalDetailScreen(
                 }
 
                 // Daily Check-in & Reminders
-                SectionHeading("Daily Check-in & Reminders")
+                SectionHeader("Daily Check-in & Reminders")
                 LifeosCard {
                     MutedText("Check-in streak: $streak day(s) · Total check-ins: ${ownCheckins.size}")
                     LifeosTextField(
@@ -532,12 +583,7 @@ fun GoalDetailScreen(
                     }
                     DangerBtn(
                         label = "Delete Goal",
-                        onClick = {
-                            scope.launch {
-                                vm.deleteGoal(goal.id)
-                                onBack()
-                            }
-                        },
+                        onClick = { showDeleteConfirm = true },
                         modifier = Modifier.fillMaxWidth(),
                         testTag = "goal_delete_btn",
                     )
@@ -545,6 +591,24 @@ fun GoalDetailScreen(
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+
+    if (showDeleteConfirm) {
+        LifeosConfirmDialog(
+            title = "Delete Goal?",
+            body = "Are you sure you want to permanently delete \"${goal.title}\"? Linked tasks will remain in Planner.",
+            confirmLabel = "Delete",
+            isDanger = true,
+            confirmTestTag = "goal_delete_confirm_btn",
+            onConfirm = {
+                showDeleteConfirm = false
+                scope.launch {
+                    vm.deleteGoal(goal.id)
+                    onBack()
+                }
+            },
+            onDismiss = { showDeleteConfirm = false },
+        )
     }
 
     if (showCompleteDialog) {

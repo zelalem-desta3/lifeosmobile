@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +36,7 @@ import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.ModuleIconBadge
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.SecondaryBtn
@@ -54,6 +56,7 @@ fun DeviceIntegrationsScreen(
     val c = LocalLifeosColors.current
     val snapshot by vm.deviceSnapshot.collectAsStateWithLifecycle()
     val locationRules by vm.locationReminderRules.collectAsStateWithLifecycle()
+    val devicePrefs by vm.deviceIntegrationPrefs.collectAsStateWithLifecycle()
 
     var newLocLabel by remember { mutableStateOf("") }
     val fmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
@@ -66,14 +69,26 @@ fun DeviceIntegrationsScreen(
 
     LaunchedEffect(Unit) { vm.refreshDeviceIntegrations() }
 
+    val connectedCount = snapshot.statuses.count { it.userEnabled && it.permissionGranted && it.availableOnDevice }
+
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Device Integrations", onBack = onBack) },
+        topBar = {
+            LifeosTopBar(
+                title = "Device Integrations",
+                subtitle = "$connectedCount/${snapshot.statuses.size} hardware adapters connected",
+                onBack = onBack,
+            )
+        },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LifeosCard(accentBorder = c.accentDim) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Eyebrow("OPTIONAL SYSTEM & HARDWARE ADAPTERS")
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            LifeosCard(accentBorder = c.accentDim, stripeColor = c.accent) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ModuleIconBadge(icon = Icons.Outlined.Devices)
+                    Column(Modifier.weight(1f)) {
+                        Eyebrow("OPTIONAL SYSTEM & HARDWARE ADAPTERS")
+                        Text("On-Device Permissions", style = MaterialTheme.typography.titleSmall, color = c.text)
+                    }
                     SecondaryBtn("Refresh", icon = Icons.Outlined.Refresh, onClick = { vm.refreshDeviceIntegrations() }, testTag = "device_refresh_btn")
                 }
                 Text(
@@ -84,31 +99,51 @@ fun DeviceIntegrationsScreen(
             }
 
             snapshot.statuses.forEach { st ->
+                val enabled = st.userEnabled && devicePrefs.isEnabled(st.id)
                 val tone = when {
+                    !enabled -> "neutral"
                     st.permissionGranted && st.availableOnDevice -> "accent"
                     !st.availableOnDevice -> "neutral"
                     else -> "warn"
                 }
+                val stripe = when {
+                    !enabled -> c.muted
+                    st.permissionGranted && st.availableOnDevice -> c.accent
+                    !st.availableOnDevice -> c.muted
+                    else -> c.warn
+                }
                 val label = when {
+                    !enabled -> "Revoked"
                     !st.availableOnDevice -> "Unavailable"
                     st.permissionGranted -> "Connected"
                     else -> "Permission Needed"
                 }
-                LifeosCard(testTag = "device_status_${st.id}") {
+                LifeosCard(stripeColor = stripe, testTag = "device_status_${st.id}") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(st.name, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
-                        StatusPill(label, tone)
+                        Column(Modifier.weight(1f)) {
+                            Text(st.name, style = MaterialTheme.typography.titleMedium, color = c.text)
+                            StatusPill(label, tone)
+                        }
+                        Switch(
+                            checked = enabled,
+                            onCheckedChange = { vm.setDeviceAdapterEnabled(st.id, it) },
+                            modifier = Modifier.testTag("device_toggle_${st.id}"),
+                        )
                     }
-                    Text(st.summary, style = MaterialTheme.typography.bodyMedium, color = c.text)
+                    Text(
+                        text = if (enabled) st.summary else "Adapter revoked by user preference. Local-only fallback active.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.text,
+                    )
                     MutedText("Fallback: ${st.degradedFallback}")
-                    if (!st.permissionGranted && st.permissionName != null) {
+                    if (enabled && !st.permissionGranted && st.permissionName != null) {
                         PrimaryBtn(
                             label = "Grant Permission",
                             icon = Icons.Outlined.Security,
                             onClick = { permLauncher.launch(st.permissionName) },
                             testTag = "device_grant_${st.id}",
                         )
-                    } else if (st.id == "usage_stats" && !st.permissionGranted) {
+                    } else if (enabled && st.id == "usage_stats" && !st.permissionGranted) {
                         SecondaryBtn("Open Usage Access", onClick = { vm.deviceService.openUsageAccessSettings() }, testTag = "device_usage_settings_btn")
                     }
                 }

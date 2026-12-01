@@ -9,14 +9,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.PendingActions
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +48,7 @@ import com.example.lifeos.domain.AutomationConditionType
 import com.example.lifeos.domain.AutomationDryRunResult
 import com.example.lifeos.domain.AutomationTriggerEvent
 import com.example.lifeos.domain.AutomationTriggerType
+import com.example.lifeos.domain.AutonomyLevel
 import com.example.lifeos.domain.automation.AutomationEvaluator
 import com.example.lifeos.ui.components.EmptyState
 import com.example.lifeos.ui.components.Eyebrow
@@ -51,10 +57,13 @@ import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.MetricTile
+import com.example.lifeos.ui.components.ModuleIconBadge
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.QuietBtn
 import com.example.lifeos.ui.components.SecondaryBtn
+import com.example.lifeos.ui.components.SectionHeader
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
@@ -71,18 +80,21 @@ fun AutomationStudioScreen(
     val workflows by vm.automationWorkflows.collectAsStateWithLifecycle()
     val executions by vm.automationExecutions.collectAsStateWithLifecycle()
     val emergencyKilled by vm.automationEmergencyDisabled.collectAsStateWithLifecycle()
+    val autonomyState by vm.autonomyState.collectAsStateWithLifecycle()
 
     var showBuilder by remember { mutableStateOf(false) }
     var dryRunResult by remember { mutableStateOf<AutomationDryRunResult?>(null) }
 
     val pendingApprovals = remember(executions) { executions.filter { it.status == "PENDING_APPROVAL" } }
     val retryCount = remember(executions) { executions.count { it.status == "RETRY_WAIT" } }
+    val enabledCount = remember(workflows) { workflows.count { it.enabled } }
 
     Scaffold(
         containerColor = c.bg,
         topBar = {
             LifeosTopBar(
                 title = "Automation Studio",
+                subtitle = if (emergencyKilled) "Kill switch active — halted" else "$enabledCount armed workflow${if (enabledCount == 1) "" else "s"}",
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = { showBuilder = true }, modifier = Modifier.testTag("auto_add_workflow_btn")) {
@@ -92,25 +104,71 @@ fun AutomationStudioScreen(
             )
         },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("Workflows", "${workflows.size}", icon = Icons.Outlined.Bolt, accentColor = c.info, modifier = Modifier.weight(1f))
+                MetricTile("Armed", "$enabledCount", icon = Icons.Outlined.Shield, accentColor = if (emergencyKilled) c.bad else c.accent, modifier = Modifier.weight(1f))
+                MetricTile("Approvals", "${pendingApprovals.size}", icon = Icons.Outlined.PendingActions, accentColor = if (pendingApprovals.isNotEmpty()) c.warn else c.muted, modifier = Modifier.weight(1f))
+            }
+
             LifeosCard(
                 accentBorder = if (emergencyKilled) c.bad else c.accentDim,
                 backgroundColor = if (emergencyKilled) c.badBg else c.surface,
+                stripeColor = if (emergencyKilled) c.bad else c.accent,
                 testTag = "auto_emergency_card",
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Eyebrow(if (emergencyKilled) "EMERGENCY KILL SWITCH ACTIVE" else "GLOBAL SAFETY GUARD", color = if (emergencyKilled) c.badText else c.accent)
-                        Text(
-                            if (emergencyKilled) "All automated triggers and scheduled retries are halted." else "Automation engine armed with loop protection and emergency kill switch.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.text,
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ModuleIconBadge(
+                            icon = Icons.Outlined.Shield,
+                            tint = if (emergencyKilled) c.badText else c.accent,
+                            containerColor = if (emergencyKilled) c.badBg else c.accentSoft,
                         )
+                        Column(Modifier.weight(1f)) {
+                            Eyebrow(if (emergencyKilled) "EMERGENCY KILL SWITCH ACTIVE" else "GLOBAL SAFETY GUARD", color = if (emergencyKilled) c.badText else c.accent)
+                            Text(
+                                if (emergencyKilled) "All automated triggers and scheduled retries are halted." else "Automation engine armed with loop protection and emergency kill switch.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.text,
+                            )
+                        }
                     }
                     Switch(
-                        checked = emergencyKilled,
-                        onCheckedChange = { scope.launch { vm.setAutomationEmergencyDisabled(it) } },
+                        checked = emergencyKilled || autonomyState.emergencyStopped,
+                        onCheckedChange = { stopped ->
+                            scope.launch { vm.setAutomationEmergencyDisabled(stopped) }
+                            vm.setAutonomyEmergencyStop(stopped)
+                        },
                         modifier = Modifier.testTag("auto_emergency_switch"),
+                    )
+                }
+            }
+
+            LifeosCard(accentBorder = c.accentDim, testTag = "auto_autonomy_control_card") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Eyebrow("AUTONOMY CONTROL PLANE (L0–L4)")
+                    StatusPill(
+                        label = if (autonomyState.globalPaused) "PAUSED" else autonomyState.level.label,
+                        tone = if (autonomyState.globalPaused) "warn" else "accent",
+                    )
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AutonomyLevel.entries.forEach { lvl ->
+                        FilterChipPill(
+                            label = "L${lvl.levelIndex}",
+                            selected = autonomyState.level == lvl,
+                            onClick = { vm.setAutonomyLevel(lvl) },
+                            testTag = "auto_level_${lvl.name}",
+                        )
+                    }
+                }
+                Text(autonomyState.level.description, style = MaterialTheme.typography.bodySmall, color = c.sub)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Global Autonomy Pause (hold background execution)", style = MaterialTheme.typography.bodySmall, color = c.text, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = autonomyState.globalPaused,
+                        onCheckedChange = { vm.setAutonomyGlobalPause(it) },
+                        modifier = Modifier.testTag("auto_global_pause_switch"),
                     )
                 }
             }
@@ -139,10 +197,10 @@ fun AutomationStudioScreen(
             }
 
             if (pendingApprovals.isNotEmpty()) {
-                Eyebrow("AWAITING APPROVAL (${pendingApprovals.size})")
+                SectionHeader("Awaiting Approval", subtitle = "${pendingApprovals.size} queued")
                 pendingApprovals.forEach { exec ->
                     val wfName = workflows.firstOrNull { it.id == exec.workflowId }?.name ?: "Workflow"
-                    LifeosCard(accentBorder = c.warnLine, testTag = "auto_pending_${exec.id}") {
+                    LifeosCard(accentBorder = c.warnLine, stripeColor = c.warn, testTag = "auto_pending_${exec.id}") {
                         Text(wfName, style = MaterialTheme.typography.titleMedium, color = c.text)
                         MutedText("Event: ${exec.triggerEventId} · Status: ${exec.status}")
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -164,14 +222,17 @@ fun AutomationStudioScreen(
                 }
             }
 
-            Eyebrow("WORKFLOWS (${workflows.size})")
+            SectionHeader("Workflows", subtitle = "${workflows.size} configured")
             if (workflows.isEmpty()) {
                 EmptyState("No workflows", "Tap Create Workflow to automate task follow-ups, briefings, and habit recovery.")
             } else {
                 workflows.forEach { wf ->
                     val conditions = AutomationEvaluator.decodeConditions(wf.conditionsJson)
                     val actions = AutomationEvaluator.decodeActions(wf.actionsJson)
-                    LifeosCard(testTag = "auto_wf_${wf.id}") {
+                    LifeosCard(
+                        stripeColor = if (wf.enabled && !emergencyKilled) c.accent else c.warn,
+                        testTag = "auto_wf_${wf.id}",
+                    ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(wf.name, style = MaterialTheme.typography.titleMedium, color = c.text)
@@ -183,11 +244,25 @@ fun AutomationStudioScreen(
                                 modifier = Modifier.testTag("auto_toggle_${wf.id}"),
                             )
                         }
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // Visual [Trigger] -> [Condition] -> [Action] Pipeline
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             StatusPill("v${wf.version}", "neutral")
                             StatusPill(wf.triggerType, "accent")
-                            StatusPill("${conditions.size} cond · ${actions.size} act", "info")
-                            if (wf.requireApproval) StatusPill("Requires Approval", "warn")
+                            Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = c.muted, modifier = Modifier.size(14.dp))
+                            StatusPill(
+                                label = if (conditions.isEmpty()) "Always" else "${conditions.size} cond",
+                                tone = if (conditions.isEmpty()) "neutral" else "info",
+                            )
+                            Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = c.muted, modifier = Modifier.size(14.dp))
+                            StatusPill(
+                                label = actions.firstOrNull()?.type?.label ?: "${actions.size} action",
+                                tone = "info",
+                            )
+                            if (wf.requireApproval) StatusPill("Approval Gate", "warn")
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("User permission granted", style = MaterialTheme.typography.bodySmall, color = c.sub)

@@ -37,8 +37,10 @@ import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
+import com.example.lifeos.ui.components.LifeosSearchBar
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.ModuleIconBadge
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.ProgressBar
@@ -60,13 +62,47 @@ fun LibraryListScreen(
     val books = vm.books
     val progressList by vm.bookProgressList.collectAsStateWithLifecycle()
 
+    var search by remember { mutableStateOf("") }
+    val filtered = remember(books, search) {
+        books.filter {
+            search.isBlank() || it.title.contains(search, true) || it.author.contains(search, true) || it.tagline.contains(search, true)
+        }
+    }
+
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = "Book Library", onBack = onBack) },
+        topBar = {
+            LifeosTopBar(
+                title = "Book Library",
+                subtitle = "${books.size} condensed playbooks & syntheses",
+                onBack = onBack,
+            )
+        },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
-            MutedText("Offline high-signal book syntheses and full condensed playbooks with persistent reading progress.")
-            books.forEach { book ->
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+            LifeosCard(accentBorder = c.accentDim) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ModuleIconBadge(icon = Icons.Outlined.MenuBook)
+                    Column(Modifier.weight(1f)) {
+                        Eyebrow("OFFLINE READING & SYNTHESES")
+                        MutedText("Full condensed playbooks with persistent chapter tracking & notes.")
+                    }
+                }
+                LifeosSearchBar(
+                    query = search,
+                    onQueryChange = { search = it },
+                    placeholder = "Search books, authors, topics…",
+                    testTag = "lib_search_input",
+                )
+            }
+            if (filtered.isEmpty()) {
+                EmptyState("No matching books", "Clear your search filter to browse all ${books.size} books.", Icons.Outlined.MenuBook)
+            }
+            filtered.forEach { book ->
                 val bp = progressList.firstOrNull { it.id == book.id }
                 val readCount = bp?.readChapters?.size ?: 0
                 val totalChapters = book.chapters.size.coerceAtLeast(1)
@@ -76,6 +112,11 @@ fun LibraryListScreen(
 
                 LifeosCard(
                     onClick = { onNavigate(Route.BookReader(book.id)) },
+                    stripeColor = when {
+                        readCount >= totalChapters -> c.accent
+                        readCount > 0 -> c.info
+                        else -> null
+                    },
                     testTag = "book_card_${book.id}",
                 ) {
                     Row(
@@ -141,9 +182,15 @@ fun BookReaderScreen(
 
     Scaffold(
         containerColor = c.bg,
-        topBar = { LifeosTopBar(title = book.title, onBack = onBack) },
+        topBar = {
+            LifeosTopBar(
+                title = book.title,
+                subtitle = "${chapterIdx + 1}/${book.chapters.size} · ${book.author}",
+                onBack = onBack,
+            )
+        },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding)) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
             LifeosCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
