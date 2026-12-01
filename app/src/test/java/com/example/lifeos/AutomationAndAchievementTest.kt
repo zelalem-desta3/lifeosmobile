@@ -23,10 +23,15 @@ import com.example.lifeos.domain.achievement.AchievementEngine
 import com.example.lifeos.domain.automation.AutomationEvaluator
 import com.example.lifeos.domain.todayDateKey
 import com.example.lifeos.domain.usecase.AutomationEngineUseCase
+import com.example.lifeos.sync.AutomationWorker
+import androidx.work.ListenableWorker
+import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import java.time.LocalDate
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -230,5 +235,38 @@ class AutomationAndAchievementTest {
         assertTrue(evolved.dashboard.level >= 2)
         assertTrue(evolved.dashboard.challenges.any { it.id == "wk_priority" && it.completed })
         assertTrue(evolved.dashboard.challenges.any { it.id == "mo_milestone" && it.completed })
+    }
+
+    @Test
+    fun automationWorkerDetectsMissedHabitsAndRespectsDedup(): Unit = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
+        val db = LifeosDatabase.getInstance(ctx)
+        db.lifeosDao().wipeAllTables()
+        val repo = LifeosRepository(ctx, db)
+        repo.ensureStarterWorkflows()
+
+        val startedThreeDaysAgo = LocalDate.now().minusDays(3).toString()
+        repo.store.put(
+            "habits",
+            "h_worker_missed",
+            Habit(id = "h_worker_missed", title = "Evening Mobility", active = true, cadence = "daily", startedAt = startedThreeDaysAgo),
+        )
+
+        val worker1 = TestListenableWorkerBuilder<AutomationWorker>(ctx).build()
+        val result1 = worker1.doWork()
+        assertEquals(ListenableWorker.Result.success(), result1)
+
+        val missedExecs1 = db.lifeosDao().listAutomationExecutions(50).filter { it.workflowId == "wf_habit_miss_recovery" }
+        assertEquals(1, missedExecs1.size)
+
+        // Re-running worker immediately must not duplicate the execution due to dedupKey
+        val worker2 = TestListenableWorkerBuilder<AutomationWorker>(ctx).build()
+        val result2 = worker2.doWork()
+        assertEquals(ListenableWorker.Result.success(), result2)
+
+        val missedExecs2 = db.lifeosDao().listAutomationExecutions(50).filter { it.workflowId == "wf_habit_miss_recovery" }
+        assertEquals(1, missedExecs2.size)
+        db.lifeosDao().wipeAllTables()
     }
 }

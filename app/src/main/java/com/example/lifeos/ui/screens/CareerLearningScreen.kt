@@ -14,13 +14,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,19 +33,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lifeos.domain.CareerObjective
-import com.example.lifeos.domain.CertificationItem
-import com.example.lifeos.domain.InterviewPrepItem
-import com.example.lifeos.domain.JobApplication
-import com.example.lifeos.domain.LearningResource
-import com.example.lifeos.domain.LearningRoadmap
-import com.example.lifeos.domain.PortfolioProject
-import com.example.lifeos.domain.SkillItem
+import com.example.lifeos.domain.todayDateKey
 import com.example.lifeos.ui.components.EmptyState
 import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
-import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
@@ -57,7 +49,6 @@ import com.example.lifeos.ui.navigation.Route
 import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 @Composable
 fun CareerLearningScreen(
@@ -83,6 +74,7 @@ fun CareerLearningScreen(
     val tabs = listOf("Objectives & Gaps", "Skills & Roadmaps", "Certs & Portfolio", "Interview & Jobs")
     var tabIdx by remember { mutableIntStateOf(0) }
     var dialogKind by remember { mutableStateOf<String?>(null) }
+    var editingObjective by remember { mutableStateOf<CareerObjective?>(null) }
 
     Scaffold(
         containerColor = c.bg,
@@ -91,7 +83,10 @@ fun CareerLearningScreen(
                 title = "Career & Learning",
                 onBack = onBack,
                 actions = {
-                    IconButton(onClick = { dialogKind = "objective" }, modifier = Modifier.testTag("career_quick_add")) {
+                    IconButton(
+                        onClick = { editingObjective = null; dialogKind = "objective" },
+                        modifier = Modifier.testTag("career_quick_add"),
+                    ) {
                         Icon(Icons.Outlined.Add, contentDescription = "Add Objective", tint = c.accent)
                     }
                 },
@@ -131,18 +126,26 @@ fun CareerLearningScreen(
             when (tabIdx) {
                 0 -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PrimaryBtn("Add Objective", icon = Icons.Outlined.Add, onClick = { dialogKind = "objective" }, testTag = "career_add_obj_btn")
-                        SecondaryBtn("Add Skill", onClick = { dialogKind = "skill" }, testTag = "career_add_skill_btn")
+                        PrimaryBtn("Add Objective", icon = Icons.Outlined.Add, onClick = { editingObjective = null; dialogKind = "objective" }, testTag = "career_add_obj_btn")
+                        SecondaryBtn("Add Skill", onClick = { editingObjective = null; dialogKind = "skill" }, testTag = "career_add_skill_btn")
                     }
                     if (objectives.isEmpty()) {
                         EmptyState("No career objectives", "Define a target role and required skills to generate skill gap analyses and execution plans.")
                     } else {
                         objectives.forEach { obj ->
                             LifeosCard(testTag = "career_obj_${obj.id}") {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text(obj.title, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
-                                    IconButton(onClick = { scope.launch { vm.deleteCareerObjective(obj.id) } }) {
-                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete", tint = c.muted)
+                                    Row {
+                                        IconButton(
+                                            onClick = { editingObjective = obj; dialogKind = "objective" },
+                                            modifier = Modifier.testTag("career_edit_obj_${obj.id}"),
+                                        ) {
+                                            Icon(Icons.Outlined.Edit, contentDescription = "Edit Objective", tint = c.sub)
+                                        }
+                                        IconButton(onClick = { scope.launch { vm.deleteCareerObjective(obj.id) } }) {
+                                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete Objective", tint = c.muted)
+                                        }
                                     }
                                 }
                                 MutedText("Role: ${obj.targetRole.ifBlank { "Unspecified" }} · Required: ${obj.requiredSkills.joinToString()}")
@@ -179,81 +182,238 @@ fun CareerLearningScreen(
 
                 1 -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PrimaryBtn("Add Skill", icon = Icons.Outlined.Add, onClick = { dialogKind = "skill" })
-                        SecondaryBtn("Add Roadmap", onClick = { dialogKind = "roadmap" })
+                        PrimaryBtn("Add Skill", icon = Icons.Outlined.Add, onClick = { dialogKind = "skill" }, testTag = "career_tab1_add_skill_btn")
+                        SecondaryBtn("Add Roadmap", onClick = { dialogKind = "roadmap" }, testTag = "career_tab1_add_roadmap_btn")
                     }
-                    skills.forEach { s ->
-                        LifeosCard {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("${s.name} (${s.category})", style = MaterialTheme.typography.titleMedium, color = c.text)
-                                StatusPill("L${s.currentLevel}/${s.targetLevel}", if (s.currentLevel >= s.targetLevel) "accent" else "info")
+                    if (skills.isEmpty()) {
+                        EmptyState("No skills tracked", "Add core skills to measure practice hours and level up.")
+                    } else {
+                        skills.forEach { s ->
+                            LifeosCard(testTag = "career_skill_${s.id}") {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${s.name} (${s.category})", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
+                                    StatusPill("L${s.currentLevel}/${s.targetLevel}", if (s.currentLevel >= s.targetLevel) "accent" else "info")
+                                    IconButton(
+                                        onClick = { scope.launch { vm.deleteSkillItem(s.id) } },
+                                        modifier = Modifier.testTag("career_del_skill_${s.id}"),
+                                    ) {
+                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete Skill", tint = c.muted)
+                                    }
+                                }
+                                ProgressBar(fraction = s.currentLevel / 5f)
+                                MutedText("${s.practiceHoursLogged}h practiced")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SecondaryBtn(
+                                        label = "+1h Practice",
+                                        onClick = {
+                                            scope.launch {
+                                                vm.saveSkillItem(s.copy(practiceHoursLogged = s.practiceHoursLogged + 1, updatedAt = System.currentTimeMillis()))
+                                                vm.showMessage("Logged +1h practice for ${s.name}.")
+                                            }
+                                        },
+                                        testTag = "career_skill_practice_${s.id}",
+                                    )
+                                    SecondaryBtn(
+                                        label = "Lv +1",
+                                        enabled = s.currentLevel < 5,
+                                        onClick = {
+                                            scope.launch {
+                                                val nextLv = (s.currentLevel + 1).coerceAtMost(5)
+                                                vm.saveSkillItem(s.copy(currentLevel = nextLv, updatedAt = System.currentTimeMillis()))
+                                            }
+                                        },
+                                        testTag = "career_skill_levelup_${s.id}",
+                                    )
+                                }
                             }
-                            ProgressBar(fraction = s.currentLevel / 5f)
-                            MutedText("${s.practiceHoursLogged}h practiced")
                         }
                     }
                     Eyebrow("LEARNING ROADMAPS (${roadmaps.size})")
                     roadmaps.forEach { rm ->
-                        LifeosCard {
-                            Text(rm.title, style = MaterialTheme.typography.titleMedium, color = c.text)
+                        LifeosCard(testTag = "career_rm_${rm.id}") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(rm.title, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
+                                IconButton(
+                                    onClick = { scope.launch { vm.deleteLearningRoadmap(rm.id) } },
+                                    modifier = Modifier.testTag("career_del_rm_${rm.id}"),
+                                ) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete Roadmap", tint = c.muted)
+                                }
+                            }
+                            ProgressBar(fraction = (rm.completedHours.toFloat() / rm.estimatedTotalHours.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f))
                             MutedText("${rm.completedHours}/${rm.estimatedTotalHours}h · Phases: ${rm.phases.joinToString(" -> ")}")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SecondaryBtn(
+                                    label = "+2h Study",
+                                    enabled = rm.completedHours < rm.estimatedTotalHours,
+                                    onClick = {
+                                        scope.launch {
+                                            val nextH = (rm.completedHours + 2).coerceAtMost(rm.estimatedTotalHours)
+                                            vm.saveLearningRoadmap(rm.copy(completedHours = nextH, updatedAt = System.currentTimeMillis()))
+                                        }
+                                    },
+                                    testTag = "career_rm_progress_${rm.id}",
+                                )
+                                SecondaryBtn(
+                                    label = "+ Study Task",
+                                    onClick = {
+                                        scope.launch {
+                                            vm.addTask(title = "Study: ${rm.title}", estimatedMinutes = 45, dueAt = todayDateKey())
+                                            vm.showMessage("Added study task for ${rm.title}.")
+                                        }
+                                    },
+                                    testTag = "career_rm_task_${rm.id}",
+                                )
+                            }
                         }
                     }
                 }
 
                 2 -> {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PrimaryBtn("Add Cert", icon = Icons.Outlined.Add, onClick = { dialogKind = "cert" })
-                        SecondaryBtn("Add Resource", onClick = { dialogKind = "resource" })
-                        SecondaryBtn("Add Project", onClick = { dialogKind = "project" })
+                        PrimaryBtn("Add Cert", icon = Icons.Outlined.Add, onClick = { dialogKind = "cert" }, testTag = "career_add_cert_btn")
+                        SecondaryBtn("Add Resource", onClick = { dialogKind = "resource" }, testTag = "career_add_resource_btn")
+                        SecondaryBtn("Add Project", onClick = { dialogKind = "project" }, testTag = "career_add_project_btn")
                     }
                     certs.forEach { cert ->
-                        LifeosCard {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(cert.title, style = MaterialTheme.typography.titleMedium, color = c.text)
+                        LifeosCard(testTag = "career_cert_${cert.id}") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(cert.title, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
                                 StatusPill(cert.status, if (cert.status == "Earned") "accent" else "info")
+                                IconButton(onClick = { scope.launch { vm.deleteCertification(cert.id) } }) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete Certification", tint = c.muted)
+                                }
                             }
                             MutedText("${cert.issuer} · Readiness ${cert.readinessPct}%")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (cert.readinessPct < 100) {
+                                    SecondaryBtn(
+                                        label = "+15% Ready",
+                                        onClick = {
+                                            scope.launch {
+                                                val nextPct = (cert.readinessPct + 15).coerceAtMost(100)
+                                                val nextStatus = if (nextPct == 100) "Earned" else cert.status
+                                                vm.saveCertification(cert.copy(readinessPct = nextPct, status = nextStatus, updatedAt = System.currentTimeMillis()))
+                                            }
+                                        },
+                                        testTag = "career_cert_progress_${cert.id}",
+                                    )
+                                }
+                                if (cert.status != "Earned") {
+                                    SecondaryBtn(
+                                        label = "Mark Earned",
+                                        onClick = {
+                                            scope.launch {
+                                                vm.saveCertification(cert.copy(readinessPct = 100, status = "Earned", updatedAt = System.currentTimeMillis()))
+                                            }
+                                        },
+                                        testTag = "career_cert_earn_${cert.id}",
+                                    )
+                                }
+                            }
                         }
                     }
                     resources.forEach { res ->
-                        LifeosCard {
-                            Text("${res.title} (${res.kind})", style = MaterialTheme.typography.titleSmall, color = c.text)
+                        LifeosCard(testTag = "career_res_${res.id}") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("${res.title} (${res.kind})", style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { scope.launch { vm.deleteLearningResource(res.id) } }) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete Resource", tint = c.muted)
+                                }
+                            }
                             MutedText("${res.relatedSkill} · ${res.progressPct}%")
+                            if (res.progressPct < 100) {
+                                SecondaryBtn(
+                                    label = "+25% Done",
+                                    onClick = {
+                                        scope.launch {
+                                            vm.saveLearningResource(res.copy(progressPct = (res.progressPct + 25).coerceAtMost(100), updatedAt = System.currentTimeMillis()))
+                                        }
+                                    },
+                                    testTag = "career_res_progress_${res.id}",
+                                )
+                            }
                         }
                     }
                     projects.forEach { pr ->
-                        LifeosCard {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(pr.title, style = MaterialTheme.typography.titleMedium, color = c.text)
+                        val stages = listOf("Planned", "Building", "Shipped")
+                        val nextStage = stages[(stages.indexOf(pr.status).takeIf { it >= 0 } ?: 0).let { (it + 1) % stages.size }]
+                        LifeosCard(testTag = "career_proj_${pr.id}") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(pr.title, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
                                 StatusPill(pr.status, "accent")
+                                IconButton(onClick = { scope.launch { vm.deletePortfolioProject(pr.id) } }) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete Project", tint = c.muted)
+                                }
                             }
                             MutedText("${pr.stack} · ${pr.outcomeProof}")
+                            SecondaryBtn(
+                                label = "Set $nextStage",
+                                onClick = {
+                                    scope.launch {
+                                        vm.savePortfolioProject(pr.copy(status = nextStage, updatedAt = System.currentTimeMillis()))
+                                    }
+                                },
+                                testTag = "career_proj_stage_${pr.id}",
+                            )
                         }
                     }
                 }
 
                 else -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PrimaryBtn("Add Interview Prep", icon = Icons.Outlined.Add, onClick = { dialogKind = "prep" })
-                        SecondaryBtn("Add Job App", onClick = { dialogKind = "job" })
+                        PrimaryBtn("Add Interview Prep", icon = Icons.Outlined.Add, onClick = { dialogKind = "prep" }, testTag = "career_add_prep_btn")
+                        SecondaryBtn("Add Job App", onClick = { dialogKind = "job" }, testTag = "career_add_job_btn")
                     }
                     prepItems.forEach { q ->
-                        LifeosCard {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        LifeosCard(testTag = "career_prep_${q.id}") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(q.question, style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.weight(1f))
                                 StatusPill("Conf ${q.confidenceScore}/5", "info")
+                                IconButton(onClick = { scope.launch { vm.deleteInterviewPrep(q.id) } }) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete Prep Question", tint = c.muted)
+                                }
                             }
                             if (q.starNotes.isNotBlank()) MutedText(q.starNotes)
+                            if (q.confidenceScore < 5) {
+                                SecondaryBtn(
+                                    label = "Conf +1",
+                                    onClick = {
+                                        scope.launch {
+                                            vm.saveInterviewPrep(
+                                                q.copy(
+                                                    confidenceScore = (q.confidenceScore + 1).coerceAtMost(5),
+                                                    updatedAt = System.currentTimeMillis(),
+                                                ),
+                                            )
+                                        }
+                                    },
+                                    testTag = "career_prep_conf_${q.id}",
+                                )
+                            }
                         }
                     }
                     apps.forEach { appItem ->
-                        LifeosCard {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("${appItem.company} — ${appItem.role}", style = MaterialTheme.typography.titleMedium, color = c.text)
+                        val jobStages = listOf("Wishlist", "Applied", "Interview", "Offer", "Closed")
+                        val nextStage = jobStages[(jobStages.indexOf(appItem.stage).takeIf { it >= 0 } ?: 1).let { (it + 1) % jobStages.size }]
+                        LifeosCard(testTag = "career_job_${appItem.id}") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("${appItem.company} — ${appItem.role}", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
                                 StatusPill(appItem.stage, if (appItem.stage == "Offer") "accent" else "info")
+                                IconButton(onClick = { scope.launch { vm.deleteJobApplication(appItem.id) } }) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete Job Application", tint = c.muted)
+                                }
                             }
                             if (appItem.notes.isNotBlank()) MutedText(appItem.notes)
+                            SecondaryBtn(
+                                label = "Advance → $nextStage",
+                                onClick = {
+                                    scope.launch {
+                                        vm.saveJobApplication(appItem.copy(stage = nextStage, updatedAt = System.currentTimeMillis()))
+                                    }
+                                },
+                                testTag = "career_job_stage_${appItem.id}",
+                            )
                         }
                     }
                 }
@@ -263,139 +423,15 @@ fun CareerLearningScreen(
     }
 
     dialogKind?.let { kind ->
-        var f1 by remember { mutableStateOf("") }
-        var f2 by remember { mutableStateOf("") }
-        var f3 by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { dialogKind = null },
-            containerColor = c.surface,
-            title = { Text("Add ${kind.replaceFirstChar { it.uppercase() }}", color = c.text) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LifeosTextField(
-                        f1,
-                        { f1 = it },
-                        when (kind) {
-                            "objective" -> "Objective title"
-                            "skill" -> "Skill name"
-                            "roadmap" -> "Roadmap title"
-                            "cert" -> "Certification title"
-                            "resource" -> "Resource title"
-                            "project" -> "Portfolio project title"
-                            "prep" -> "Interview question"
-                            else -> "Company"
-                        },
-                        testTag = "career_dialog_f1",
-                    )
-                    LifeosTextField(
-                        f2,
-                        { f2 = it },
-                        when (kind) {
-                            "objective" -> "Target role"
-                            "skill" -> "Current level (1-5)"
-                            "roadmap" -> "Phases (comma-separated)"
-                            "cert" -> "Issuer"
-                            "resource" -> "Kind (Course/Book/Docs)"
-                            "project" -> "Tech stack"
-                            "prep" -> "STAR / technical notes"
-                            else -> "Role"
-                        },
-                        testTag = "career_dialog_f2",
-                    )
-                    LifeosTextField(
-                        f3,
-                        { f3 = it },
-                        when (kind) {
-                            "objective" -> "Required skills (comma-separated)"
-                            "skill" -> "Target level (1-5)"
-                            "roadmap" -> "Estimated total hours"
-                            "cert" -> "Readiness % (0-100)"
-                            "resource" -> "Related skill"
-                            "project" -> "Outcome proof"
-                            "prep" -> "Confidence (1-5)"
-                            else -> "Stage (Wishlist/Applied/Interview/Offer)"
-                        },
-                        testTag = "career_dialog_f3",
-                    )
-                }
+        CareerEntryDialog(
+            kind = kind,
+            editingObjective = editingObjective,
+            vm = vm,
+            onDismiss = {
+                dialogKind = null
+                editingObjective = null
             },
-            confirmButton = {
-                TextButton(
-                    enabled = f1.isNotBlank(),
-                    onClick = {
-                        scope.launch {
-                            when (kind) {
-                                "objective" -> vm.saveCareerObjective(
-                                    CareerObjective(
-                                        id = UUID.randomUUID().toString(),
-                                        title = f1.trim(),
-                                        targetRole = f2.trim(),
-                                        requiredSkills = f3.split(",").map { it.trim() }.filter { it.isNotEmpty() },
-                                    ),
-                                )
-                                "skill" -> vm.saveSkillItem(
-                                    SkillItem(
-                                        id = UUID.randomUUID().toString(),
-                                        name = f1.trim(),
-                                        currentLevel = f2.toIntOrNull()?.coerceIn(1, 5) ?: 2,
-                                        targetLevel = f3.toIntOrNull()?.coerceIn(1, 5) ?: 4,
-                                    ),
-                                )
-                                "roadmap" -> vm.saveLearningRoadmap(
-                                    LearningRoadmap(
-                                        id = UUID.randomUUID().toString(),
-                                        title = f1.trim(),
-                                        phases = f2.split(",").map { it.trim() }.filter { it.isNotEmpty() },
-                                        estimatedTotalHours = f3.toIntOrNull()?.coerceIn(5, 1000) ?: 40,
-                                    ),
-                                )
-                                "cert" -> vm.saveCertification(
-                                    CertificationItem(
-                                        id = UUID.randomUUID().toString(),
-                                        title = f1.trim(),
-                                        issuer = f2.trim(),
-                                        readinessPct = f3.toIntOrNull()?.coerceIn(0, 100) ?: 25,
-                                    ),
-                                )
-                                "resource" -> vm.saveLearningResource(
-                                    LearningResource(
-                                        id = UUID.randomUUID().toString(),
-                                        title = f1.trim(),
-                                        kind = f2.ifBlank { "Course" },
-                                        relatedSkill = f3.trim(),
-                                    ),
-                                )
-                                "project" -> vm.savePortfolioProject(
-                                    PortfolioProject(
-                                        id = UUID.randomUUID().toString(),
-                                        title = f1.trim(),
-                                        stack = f2.trim(),
-                                        outcomeProof = f3.trim(),
-                                    ),
-                                )
-                                "prep" -> vm.saveInterviewPrep(
-                                    InterviewPrepItem(
-                                        id = UUID.randomUUID().toString(),
-                                        question = f1.trim(),
-                                        starNotes = f2.trim(),
-                                        confidenceScore = f3.toIntOrNull()?.coerceIn(1, 5) ?: 3,
-                                    ),
-                                )
-                                else -> vm.saveJobApplication(
-                                    JobApplication(
-                                        id = UUID.randomUUID().toString(),
-                                        company = f1.trim(),
-                                        role = f2.trim().ifBlank { "Engineer" },
-                                        stage = f3.trim().ifBlank { "Applied" },
-                                    ),
-                                )
-                            }
-                        }
-                        dialogKind = null
-                    },
-                ) { Text("Save", color = c.accent) }
-            },
-            dismissButton = { TextButton(onClick = { dialogKind = null }) { Text("Cancel", color = c.muted) } },
+            onLaunchSave = { block -> scope.launch { block() } },
         )
     }
 }

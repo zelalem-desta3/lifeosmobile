@@ -88,8 +88,13 @@ class LifeosApiClient(
         val uri = runCatching { URI(base) }.getOrElse {
             return@withContext false to "That is not a valid address. Example: http://192.168.1.20:4000/api/v1"
         }
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        val host = uri.host.orEmpty()
+        if (scheme !in listOf("http", "https") || host.isBlank()) {
+            return@withContext false to "Enter a full URL starting with http:// or https:// (e.g. http://192.168.1.20:4000/api/v1)."
+        }
         val portPart = if (uri.port != -1) ":${uri.port}" else ""
-        val healthUrl = "${uri.scheme}://${uri.host}$portPart/health"
+        val healthUrl = "$scheme://$host$portPart/health"
         val req = Request.Builder().url(healthUrl).get().build()
         runCatching {
             http.newCall(req).execute().use { res ->
@@ -212,6 +217,25 @@ class LifeosApiClient(
             return@withContext Result.failure(IllegalStateException("Sign in to your LIFEOS cloud account in Settings > Account first."))
         }
         val base = currentBaseUrl()
+        val firstAttempt = executeAuthorizedRequest(base, method, path, bodyJson, token)
+        if (firstAttempt.statusCode == 401 && rotateTokens()) {
+            val refreshedToken = secureStorage.getAccessToken()
+            if (refreshedToken.isNotEmpty()) {
+                return@withContext executeAuthorizedRequest(base, method, path, bodyJson, refreshedToken).result
+            }
+        }
+        firstAttempt.result
+    }
+
+    private data class HttpJsonOutcome(val statusCode: Int, val result: Result<JsonElement>)
+
+    private fun executeAuthorizedRequest(
+        base: String,
+        method: String,
+        path: String,
+        bodyJson: String?,
+        token: String,
+    ): HttpJsonOutcome {
         val reqBuilder = Request.Builder()
             .url("$base$path")
             .addHeader("authorization", "Bearer $token")
@@ -224,7 +248,7 @@ class LifeosApiClient(
             "DELETE" -> reqBuilder.delete(bodyJson?.toRequestBody(media))
             else -> reqBuilder.get()
         }
-        runCatching {
+        return runCatching {
             http.newCall(reqBuilder.build()).execute().use { res ->
                 val raw = res.body?.string().orEmpty()
                 if (!res.isSuccessful) {
@@ -233,13 +257,13 @@ class LifeosApiClient(
                             (it as? JsonPrimitive)?.content
                         }
                     }.getOrNull()
-                    return@use Result.failure(IllegalStateException(err ?: "Server error (${res.code})"))
+                    return@use HttpJsonOutcome(res.code, Result.failure(IllegalStateException(err ?: "Server error (${res.code})")))
                 }
                 val parsed = json.parseToJsonElement(raw).jsonObject
-                Result.success(parsed["data"] ?: parsed)
+                HttpJsonOutcome(res.code, Result.success(parsed["data"] ?: parsed))
             }
         }.getOrElse { err ->
-            Result.failure(err)
+            HttpJsonOutcome(0, Result.failure(err))
         }
     }
 
@@ -255,7 +279,8 @@ class LifeosApiClient(
         return runCatching {
             http.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return@use false
-                val data = json.parseToJsonElement(res.body?.string().orEmpty()).jsonObject["data"]?.jsonObject ?: return@use false
+                val rootObj = json.parseToJsonElement(res.body?.string().orEmpty()).jsonObject
+                val data = rootObj["data"]?.jsonObject ?: rootObj
                 val newAt = (data["accessToken"] as? JsonPrimitive)?.content ?: return@use false
                 val newRt = (data["refreshToken"] as? JsonPrimitive)?.content ?: rt
                 secureStorage.saveSessionTokens(newAt, newRt, secureStorage.getSessionEmail())

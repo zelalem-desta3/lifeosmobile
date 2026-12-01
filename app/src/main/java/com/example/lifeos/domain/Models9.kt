@@ -25,6 +25,7 @@ enum class VoiceActionType {
     SEARCH_RECORDS,
     DAILY_BRIEFING,
     DELETE_TASK,
+    LOG_WELLBEING,
     ASK_COACH,
 }
 
@@ -41,6 +42,9 @@ data class ParsedVoiceIntent(
     val searchQuery: String? = null,
     val confirmationPrompt: String? = null,
     val confidence: Double = 0.9,
+    val wellbeingEnergy: Int? = null,
+    val wellbeingStress: Int? = null,
+    val wellbeingSleepHours: Double? = null,
 )
 
 @Serializable

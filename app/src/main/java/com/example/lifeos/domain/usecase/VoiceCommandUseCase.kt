@@ -16,6 +16,7 @@ import com.example.lifeos.domain.VoiceExecutionResult
 import com.example.lifeos.domain.VoiceIntentKind
 import com.example.lifeos.domain.VoiceSettings
 import com.example.lifeos.domain.computeDailyVictoryScore
+import com.example.lifeos.domain.dateKeyFromMillis
 import com.example.lifeos.domain.isClosedTask
 import com.example.lifeos.domain.isHabitDelayed
 import com.example.lifeos.domain.isOverdue
@@ -98,8 +99,11 @@ class VoiceCommandUseCase(
             }
 
             VoiceActionType.RESUME_FOCUS -> {
-                FocusTimerManager.startOrResume(repo.context)
-                "Focus timer resumed."
+                val out = toolRegistry.execute(
+                    UniversalToolRequest(toolId = "focus.resume", callerType = "VOICE", confirmed = true),
+                    privacy = privacy,
+                )
+                out.outputText
             }
 
             VoiceActionType.RESET_FOCUS -> {
@@ -228,6 +232,24 @@ class VoiceCommandUseCase(
                 "Deleted task \"${match.title}\"."
             }
 
+            VoiceActionType.LOG_WELLBEING -> {
+                val out = toolRegistry.execute(
+                    UniversalToolRequest(
+                        toolId = "wellbeing.log",
+                        params = mapOf(
+                            "energy" to (parsed.wellbeingEnergy ?: 3).toString(),
+                            "stress" to (parsed.wellbeingStress ?: 2).toString(),
+                            "sleepHours" to (parsed.wellbeingSleepHours ?: 7.5).toString(),
+                            "note" to "Voice check-in",
+                        ),
+                        callerType = "VOICE",
+                        confirmed = true,
+                    ),
+                    privacy = privacy,
+                )
+                if (out.status == "SUCCEEDED") out.outputText else return VoiceExecutionResult.Rejected(out.errorMessage ?: out.outputText)
+            }
+
             VoiceActionType.ASK_COACH -> {
                 buildContextualAnswer(parsed.rawTranscript, now)
             }
@@ -254,13 +276,21 @@ class VoiceCommandUseCase(
         val ranked = rankOpenTasks(tasks, now)
         val overdueCount = ranked.count { isOverdue(it, now) }
         val dueHabits = habits.count { !isHabitDelayed(it, today) }
-        val doneHabits = habitLogs.count { it.dateKey == today }
+        val todayLogs = habitLogs.filter { it.dateKey == today }
+        val doneHabits = todayLogs.map { it.habitId }.distinct().size
+        val tasksDoneToday = tasks.count {
+            it.status == "completed" && it.completedAt != null && dateKeyFromMillis(it.completedAt) == today
+        }
+        val earlyHabitWins = todayLogs.count { it.timingStatus == "early" }
+        val focusMinutesToday = focusSessions
+            .filter { (it.fields["date"] ?: dateKeyFromMillis(it.createdAt)) == today }
+            .sumOf { it.fields["minutes"]?.toIntOrNull() ?: 0 }
         val victory = computeDailyVictoryScore(
-            tasksDoneToday = tasks.count { it.status == "completed" },
+            tasksDoneToday = tasksDoneToday,
             habitsDoneToday = doneHabits,
             activeHabitsDueToday = dueHabits,
-            earlyHabitWins = 0,
-            focusMinutesToday = 0,
+            earlyHabitWins = earlyHabitWins,
+            focusMinutesToday = focusMinutesToday,
         )
         val topTask = ranked.firstOrNull()?.title
         val pred = PredictiveEngine.evaluateAll(
@@ -279,13 +309,15 @@ class VoiceCommandUseCase(
             append("Here is your LIFEOS daily briefing. ")
             append("You have ${goals.size} active goals, ${ranked.size} open tasks")
             if (overdueCount > 0) append(" including $overdueCount overdue")
-            append(", and $doneHabits of $dueHabits habits completed today. ")
+            append(", $tasksDoneToday task(s) completed today, $doneHabits of $dueHabits habits checked in")
+            if (focusMinutesToday > 0) append(", and ${focusMinutesToday}m of focus logged")
+            append(". ")
             if (topTask != null) append("Your next best action is: $topTask. ")
             if (pred.highRiskCount > 0) {
                 val topAlert = pred.predictions.firstOrNull { it.riskLevel.name in listOf("HIGH", "CRITICAL") }
                 if (topAlert != null) append("Predictive alert: ${topAlert.domain.label} — ${topAlert.recommendedIntervention}")
             } else {
-                append("Today's momentum grade is ${victory.gradeLabel}.")
+                append("Today's momentum score is ${victory.scorePercent}% (${victory.gradeLabel}).")
             }
         }
     }

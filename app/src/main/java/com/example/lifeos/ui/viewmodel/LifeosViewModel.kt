@@ -724,6 +724,16 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
         store.put("vault", id, VaultIndexItem(id = id, title = title.trim(), type = type))
         return null
     }
+    suspend fun updateVaultItem(existing: VaultIndexItem, title: String, type: String, secret: VaultSecret): String? {
+        val err = secureStorage.saveVaultSecret(existing.id, secret); if (err != null) return err
+        store.put(
+            "vault",
+            existing.id,
+            existing.copy(title = title.trim(), type = type, version = existing.version + 1),
+            existing.createdAt.takeIf { it > 0L },
+        )
+        return null
+    }
     suspend fun deleteVaultItem(id: String) { secureStorage.deleteVaultSecret(id); store.remove(id) }
 
     // ---- AI Coach & Structured Proposals ----

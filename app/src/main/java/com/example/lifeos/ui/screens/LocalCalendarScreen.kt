@@ -36,6 +36,7 @@ import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
+import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
@@ -47,7 +48,6 @@ import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
@@ -69,7 +69,9 @@ fun LocalCalendarScreen(
     val reflections by vm.dailyReflections.collectAsStateWithLifecycle()
     val sessionEmail by vm.sessionEmail.collectAsStateWithLifecycle()
 
-    var selectedDate by remember { mutableStateOf(todayDateKey()) }
+    val todayKey = remember { todayDateKey() }
+    var selectedDate by remember { mutableStateOf(todayKey) }
+    var quickTaskTitle by remember { mutableStateOf("") }
     var cloudEvents by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
     var loadingCloud by remember { mutableStateOf(false) }
 
@@ -149,20 +151,76 @@ fun LocalCalendarScreen(
             }
 
             SectionHeading("Tasks due $selectedDate (${dayTasks.size})")
+            LifeosCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LifeosTextField(
+                        value = quickTaskTitle,
+                        onValueChange = { quickTaskTitle = it },
+                        label = "Schedule task on $selectedDate",
+                        modifier = Modifier.weight(1f),
+                        testTag = "cal_quick_task_input",
+                    )
+                    SecondaryBtn(
+                        label = "Schedule",
+                        enabled = quickTaskTitle.trim().isNotEmpty(),
+                        onClick = {
+                            scope.launch {
+                                vm.addTask(
+                                    title = quickTaskTitle,
+                                    dueAt = selectedDate,
+                                    estimatedMinutes = 30,
+                                    isManualSchedule = true,
+                                )
+                                quickTaskTitle = ""
+                                vm.showMessage("Scheduled task for $selectedDate.")
+                            }
+                        },
+                        testTag = "cal_quick_task_add_btn",
+                    )
+                }
+            }
+
             if (dayTasks.isEmpty()) {
                 MutedText("No tasks scheduled for $selectedDate.")
             } else {
                 dayTasks.forEach { t ->
                     val closed = isClosedTask(t)
                     val goalTitle = goals.firstOrNull { it.id == t.goalId }?.title
-                    LifeosCard(accentBorder = if (closed) c.accent else c.line) {
+                    LifeosCard(accentBorder = if (closed) c.accent else c.line, testTag = "cal_task_${t.id}") {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(t.title, style = MaterialTheme.typography.titleMedium, color = if (closed) c.muted else c.text)
                                 MutedText(listOfNotNull(goalTitle?.let { "Goal: $it" }, t.estimatedMinutes?.let { "~${it}m" }).joinToString(" · "))
                             }
                             if (!closed) {
-                                PrimaryBtn("Done", onClick = { scope.launch { vm.completeTask(t) } })
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    SecondaryBtn(
+                                        label = "+1d",
+                                        onClick = {
+                                            val nextDay = runCatching { LocalDate.parse(selectedDate).plusDays(1).toString() }.getOrElse { selectedDate }
+                                            scope.launch {
+                                                vm.updateTask(
+                                                    task = t,
+                                                    title = t.title,
+                                                    priority = t.priority,
+                                                    dueAt = nextDay,
+                                                    isManualSchedule = true,
+                                                )
+                                                vm.showMessage("Moved \"${t.title}\" to $nextDay.")
+                                            }
+                                        },
+                                        testTag = "cal_reschedule_${t.id}",
+                                    )
+                                    PrimaryBtn(
+                                        label = "Done",
+                                        onClick = { scope.launch { vm.completeTask(t) } },
+                                        testTag = "cal_task_done_${t.id}",
+                                    )
+                                }
                             } else {
                                 StatusPill("Done", "accent")
                             }
@@ -177,13 +235,38 @@ fun LocalCalendarScreen(
             } else {
                 dayHabits.forEach { h ->
                     val done = h.id in doneHabitIds
-                    LifeosCard {
+                    LifeosCard(testTag = "cal_habit_${h.id}") {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(h.title, style = MaterialTheme.typography.titleMedium, color = c.text)
                                 MutedText((h.scheduledTime?.let { "Target $it · " } ?: "") + h.cadence)
                             }
-                            StatusPill(if (done) "Logged" else "Pending", if (done) "accent" else "neutral")
+                            when {
+                                selectedDate == todayKey && !done -> {
+                                    PrimaryBtn(
+                                        label = "Check in",
+                                        onClick = { scope.launch { vm.logHabitToday(h.id) } },
+                                        testTag = "cal_habit_toggle_${h.id}",
+                                    )
+                                }
+                                selectedDate == todayKey && done -> {
+                                    SecondaryBtn(
+                                        label = "Undo",
+                                        onClick = { scope.launch { vm.undoHabitToday(h.id) } },
+                                        testTag = "cal_habit_toggle_${h.id}",
+                                    )
+                                }
+                                selectedDate < todayKey && !done -> {
+                                    SecondaryBtn(
+                                        label = "Recover",
+                                        onClick = { scope.launch { vm.recoverHabitMissedDay(h.id, selectedDate) } },
+                                        testTag = "cal_habit_toggle_${h.id}",
+                                    )
+                                }
+                                else -> {
+                                    StatusPill(if (done) "Logged" else "Pending", if (done) "accent" else "neutral")
+                                }
+                            }
                         }
                     }
                 }

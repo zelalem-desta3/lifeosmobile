@@ -11,10 +11,15 @@ import com.example.lifeos.data.db.LifeosDatabase
 import com.example.lifeos.data.repository.LifeosRepository
 import com.example.lifeos.domain.AutomationTriggerEvent
 import com.example.lifeos.domain.AutomationTriggerType
+import com.example.lifeos.domain.Habit
+import com.example.lifeos.domain.HabitLog
 import com.example.lifeos.domain.TaskItem
 import com.example.lifeos.domain.isOverdue
+import com.example.lifeos.domain.missedDatesForHabit
 import com.example.lifeos.domain.todayDateKey
 import com.example.lifeos.domain.usecase.AutomationEngineUseCase
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Calendar
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -32,9 +37,10 @@ class AutomationWorker(
         // 1. Process due retries with exponential backoff
         useCase.processDueRetries()
 
-        // 2. Check scheduled daily trigger & overdue task triggers safely (dedup prevents repeats)
+        // 2. Check scheduled daily, overdue task, and missed habit triggers safely (dedup prevents repeats)
         val now = System.currentTimeMillis()
         val today = todayDateKey(now)
+        val todayLocal = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
         val overdueTasks = repo.store.list<TaskItem>("tasks").filter { isOverdue(it, now) }
         overdueTasks.take(3).forEach { t ->
             useCase.processTriggerEvent(
@@ -48,6 +54,28 @@ class AutomationWorker(
                 ),
             )
         }
+
+        val activeHabits = repo.store.list<Habit>("habits").filter { it.active }
+        val habitLogs = repo.store.list<HabitLog>("habit_logs")
+        activeHabits
+            .mapNotNull { h ->
+                val missed = missedDatesForHabit(h, habitLogs, lookbackDays = 1, today = todayLocal)
+                if (missed.isNotEmpty()) h to missed.first() else null
+            }
+            .take(5)
+            .forEach { (habit, missedDate) ->
+                useCase.processTriggerEvent(
+                    AutomationTriggerEvent(
+                        eventId = UUID.randomUUID().toString(),
+                        triggerType = AutomationTriggerType.HABIT_MISSED,
+                        sourceRecordId = "${habit.id}_$missedDate",
+                        sourceTitle = habit.title,
+                        priority = "medium",
+                        metadataText = "missed=$missedDate",
+                        timestampMs = now,
+                    ),
+                )
+            }
 
         useCase.processTriggerEvent(
             AutomationTriggerEvent(

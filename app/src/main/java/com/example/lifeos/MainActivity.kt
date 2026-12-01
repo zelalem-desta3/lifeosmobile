@@ -225,34 +225,7 @@ private fun LifeosAppShell(vm: LifeosViewModel) {
     }
 
     fun navigateByVoiceKey(key: String) {
-        val target: Route = when (key) {
-            "today" -> Route.Today
-            "goals" -> Route.Goals
-            "planner" -> Route.Planner
-            "coach" -> Route.Coach
-            "more" -> Route.More
-            "focus" -> Route.FocusTimer
-            "habits" -> Route.Habits
-            "insights" -> Route.Insights
-            "command_center" -> Route.CommandCenter
-            "search" -> Route.SecondBrainSearch
-            "settings" -> Route.Settings
-            "vault" -> Route.Vault
-            "calendar" -> Route.Calendar
-            "decisions" -> Route.Decisions
-            "voice" -> Route.VoiceAssistant
-            "agents" -> Route.AgentOrchestrator
-            "predictions" -> Route.Predictions
-            "knowledge_graph" -> Route.KnowledgeGraph
-            "automation" -> Route.AutomationStudio
-            "digital_twin" -> Route.DigitalTwin
-            "career" -> Route.CareerLearning
-            "devices" -> Route.DeviceIntegrations
-            "achievements" -> Route.Achievements
-            "system_health" -> Route.SystemHealth
-            else -> Route.Today
-        }
-        navigateTo(target)
+        navigateTo(resolveVoiceRoute(key))
     }
 
     BoxWithConstraints(
@@ -524,3 +497,34 @@ private fun LifeosAppShell(vm: LifeosViewModel) {
         }
     }
 }
+
+internal fun resolveVoiceRoute(key: String): Route = when (key) {
+    "today" -> Route.Today
+    "goals" -> Route.Goals
+    "planner" -> Route.Planner
+    "coach" -> Route.Coach
+    "more" -> Route.More
+    "focus" -> Route.FocusTimer
+    "habits" -> Route.Habits
+    "insights" -> Route.Insights
+    "command_center" -> Route.CommandCenter
+    "search" -> Route.SecondBrainSearch
+    "settings" -> Route.Settings
+    "vault" -> Route.Vault
+    "library" -> Route.LibraryList
+    "wisdom" -> Route.Wisdom
+    "calendar" -> Route.Calendar
+    "decisions" -> Route.Decisions
+    "voice" -> Route.VoiceAssistant
+    "agents" -> Route.AgentOrchestrator
+    "predictions" -> Route.Predictions
+    "knowledge_graph" -> Route.KnowledgeGraph
+    "automation", "automation_studio" -> Route.AutomationStudio
+    "digital_twin" -> Route.DigitalTwin
+    "career", "career_learning" -> Route.CareerLearning
+    "devices", "device_integrations" -> Route.DeviceIntegrations
+    "achievements" -> Route.Achievements
+    "system_health" -> Route.SystemHealth
+    else -> Route.Today
+}
+

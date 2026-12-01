@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.lifeos.domain.TwinAssumptions
 import com.example.lifeos.domain.TwinScenarioDomain
 import com.example.lifeos.domain.TwinSimulationResult
 import com.example.lifeos.ui.components.EmptyState
@@ -42,6 +43,7 @@ import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
+import com.example.lifeos.ui.components.QuietBtn
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
@@ -73,7 +75,7 @@ fun DigitalTwinScreen(
     var domain by remember { mutableStateOf(TwinScenarioDomain.DAILY_TIME_ALLOCATION) }
     var alt by remember(baseline) { mutableStateOf(baseline.copy(dailyDeepWorkHours = baseline.dailyDeepWorkHours + 1.0, learningHoursPerWeek = baseline.learningHoursPerWeek + 3.0)) }
     var scenarioName by remember { mutableStateOf("") }
-    var comparingId by remember { mutableStateOf<String?>(null) }
+    var compareIds by remember { mutableStateOf<List<String>>(emptyList()) }
     val json = remember { Json { ignoreUnknownKeys = true } }
 
     val simulation = remember(domain, baseline, alt, goals, tasks) {
@@ -178,20 +180,89 @@ fun DigitalTwinScreen(
                 )
             }
 
+            val selectedForCompare = savedScenarios.filter { it.id in compareIds }
+            if (selectedForCompare.isNotEmpty()) {
+                val leftEntity = selectedForCompare.first()
+                val leftRes = runCatching { json.decodeFromString<TwinSimulationResult>(leftEntity.simulationResultJson) }.getOrNull()
+                val rightEntity = selectedForCompare.getOrNull(1)
+                val rightRes = rightEntity?.let {
+                    runCatching { json.decodeFromString<TwinSimulationResult>(it.simulationResultJson) }.getOrNull()
+                } ?: simulation
+                val rightLabel = rightEntity?.name ?: "Active Sandbox (${domain.label})"
+                LifeosCard(accentBorder = c.accent, backgroundColor = c.surface2, testTag = "twin_compare_card") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Eyebrow("SIDE-BY-SIDE SCENARIO COMPARISON")
+                        QuietBtn("Clear", onClick = { compareIds = emptyList() }, testTag = "twin_compare_clear_btn")
+                    }
+                    Text(
+                        "${leftEntity.name} (${leftEntity.horizonDays}d) vs $rightLabel",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = c.text,
+                    )
+                    if (leftRes != null) {
+                        MutedText("A: ${leftRes.summary}")
+                        MutedText("B: ${rightRes.summary}")
+                        val rightByMetric = rightRes.comparisons.associateBy { it.metricName }
+                        leftRes.comparisons.forEach { leftComp ->
+                            val rightComp = rightByMetric[leftComp.metricName]
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(leftComp.metricName, style = MaterialTheme.typography.bodySmall, color = c.sub, modifier = Modifier.weight(1f))
+                                Text(
+                                    "${leftComp.alternativeValue} | ${rightComp?.alternativeValue ?: "n/a"}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = c.accent,
+                                )
+                            }
+                        }
+                        MutedText("Uncertainty: ${leftRes.uncertaintyRange} vs ${rightRes.uncertaintyRange}")
+                    }
+                }
+            }
+
             Eyebrow("SAVED SCENARIOS (${savedScenarios.size})")
             if (savedScenarios.isEmpty()) {
                 EmptyState("No saved scenarios", "Save simulations above to compare multiple life strategies side-by-side.")
             } else {
                 savedScenarios.forEach { sc ->
                     val decoded = runCatching { json.decodeFromString<TwinSimulationResult>(sc.simulationResultJson) }.getOrNull()
-                    LifeosCard(accentBorder = if (comparingId == sc.id) c.accent else c.line, testTag = "twin_saved_${sc.id}") {
+                    val decodedAssumptions = runCatching { json.decodeFromString<TwinAssumptions>(sc.assumptionsJson) }.getOrNull()
+                    val isSelected = sc.id in compareIds
+                    LifeosCard(accentBorder = if (isSelected) c.accent else c.line, testTag = "twin_saved_${sc.id}") {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(sc.name, style = MaterialTheme.typography.titleMedium, color = c.text)
-                                StatusPill(sc.domain.replace('_', ' '), "info")
+                                StatusPill("${sc.domain.replace('_', ' ')} · ${sc.horizonDays}d", "info")
                             }
-                            IconButton(onClick = { scope.launch { vm.deleteTwinScenario(sc.id) } }, modifier = Modifier.testTag("twin_del_${sc.id}")) {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete scenario", tint = c.muted)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                FilterChipPill(
+                                    label = if (isSelected) "Comparing" else "Compare",
+                                    selected = isSelected,
+                                    onClick = {
+                                        compareIds = if (isSelected) compareIds - sc.id
+                                        else (compareIds + sc.id).takeLast(2)
+                                    },
+                                    testTag = "twin_compare_${sc.id}",
+                                )
+                                if (decodedAssumptions != null) {
+                                    QuietBtn(
+                                        label = "Load",
+                                        onClick = {
+                                            runCatching { TwinScenarioDomain.valueOf(sc.domain) }.getOrNull()?.let { domain = it }
+                                            alt = decodedAssumptions
+                                            vm.showMessage("Loaded \"${sc.name}\" into sandbox.")
+                                        },
+                                        testTag = "twin_load_${sc.id}",
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        compareIds = compareIds - sc.id
+                                        scope.launch { vm.deleteTwinScenario(sc.id) }
+                                    },
+                                    modifier = Modifier.testTag("twin_del_${sc.id}"),
+                                ) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete scenario", tint = c.muted)
+                                }
                             }
                         }
                         if (decoded != null) {

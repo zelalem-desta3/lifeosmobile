@@ -327,34 +327,98 @@ object MultiAgentOrchestrator {
                 }
 
                 AgentId.FINANCE -> {
+                    var negativeCashFlow = false
+                    var currency = "USD"
                     tryTool(AgentTool.READ_FINANCE, "Inspect cash flow") {
                         val fin = summarizeFinance(snapshot.financeEntries)
+                        currency = fin.currency
+                        negativeCashFlow = fin.netCashFlow < 0
                         findings += "Cash flow (${fin.currency}): net ${fin.netCashFlow.roundToInt()}, savings rate ${fin.savingsRatePct}%."
-                        if (fin.netCashFlow < 0) {
+                        if (negativeCashFlow) {
                             handoffs += "Flagged negative cash flow to Strategy & Productivity Agents."
                         }
                         "Audited ${snapshot.financeEntries.size} finance entries"
                     }
+                    if (negativeCashFlow) {
+                        tryTool(AgentTool.PROPOSE_TASKS, "Queue expense & budget audit task") {
+                            proposals += CoachFormat.validateProposal(
+                                AiProposal(
+                                    id = UUID.randomUUID().toString(),
+                                    createdAt = nowMillis,
+                                    updatedAt = nowMillis,
+                                    messageId = runId,
+                                    actionType = "CREATE_TASKS",
+                                    title = "Audit $currency cash-flow & cut top non-essential expense",
+                                    explanation = "Finance Agent detected negative net cash flow across recent ledger entries.",
+                                    sourceContext = "Multi-Agent Council (Finance Agent)",
+                                    priority = "high",
+                                    dueDate = todayDateKey(nowMillis),
+                                    estimatedMinutes = 30,
+                                    dedupKey = "AGENT_FIN_AUDIT_${todayDateKey(nowMillis)}",
+                                ),
+                            )
+                            "Proposed cash-flow recovery task"
+                        }
+                    }
                 }
 
                 AgentId.RESEARCH -> {
+                    var topNoteTitle: String? = null
                     tryTool(AgentTool.SEARCH_KNOWLEDGE, "Synthesize Second Brain context") {
                         val hits = snapshot.knowledgeNotes.take(5).mapNotNull { it.fields["title"] }
+                        topNoteTitle = hits.firstOrNull()
                         findings += "Indexed ${snapshot.knowledgeNotes.size} Second Brain note(s)${if (hits.isNotEmpty()) ": ${hits.take(2).joinToString()}" else ""}."
                         "Reviewed ${snapshot.knowledgeNotes.size} notes"
+                    }
+                    val targetTitle = identifiedCareerObjective?.title ?: snapshot.goals.firstOrNull { it.status == "active" }?.title
+                    if (!topNoteTitle.isNullOrBlank() && !targetTitle.isNullOrBlank()) {
+                        tryTool(AgentTool.LINK_KNOWLEDGE_EDGE, "Connect note \"$topNoteTitle\" -> \"$targetTitle\"") {
+                            handoffs += "Cross-linked note \"$topNoteTitle\" to \"$targetTitle\" for Strategy & Learning alignment."
+                            "Prepared link: $topNoteTitle -> $targetTitle"
+                        }
                     }
                 }
 
                 AgentId.HABIT -> {
+                    var atRiskTitle: String? = null
                     tryTool(AgentTool.READ_HABITS, "Assess habit stability") {
                         val todayDate = java.time.Instant.ofEpochMilli(nowMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
                         val active = snapshot.habits.filter { it.active }
                         val low = active.filter { habitConsistencyPercent(it, snapshot.habitLogs, 14, todayDate) < 50 }
                         findings += "${active.size} active habits (${low.size} below 50% 14-day rate)."
                         if (low.isNotEmpty()) {
+                            atRiskTitle = low.first().title
                             handoffs += "Notified Accountability Agent about ${low.first().title} minimum-action fallback."
                         }
                         "Checked ${active.size} habits"
+                    }
+                    if (!atRiskTitle.isNullOrBlank()) {
+                        tryTool(AgentTool.READ_PREDICTIONS, "Inspect habit abandonment forecast") {
+                            val habPred = snapshot.predictiveReport.predictions.firstOrNull {
+                                it.domain.name == "HABIT_ABANDONMENT"
+                            }
+                            if (habPred != null) findings += "Habit risk level: ${habPred.riskLevel.name} (${habPred.predictedValue})."
+                            "Checked habit forecast"
+                        }
+                        tryTool(AgentTool.PROPOSE_HABIT, "Propose 21-day minimum-action anchor") {
+                            proposals += CoachFormat.validateProposal(
+                                AiProposal(
+                                    id = UUID.randomUUID().toString(),
+                                    createdAt = nowMillis,
+                                    updatedAt = nowMillis,
+                                    messageId = runId,
+                                    actionType = "CREATE_HABIT",
+                                    title = "2-min reset: $atRiskTitle",
+                                    explanation = "Habit Agent suggests a tiny fallback anchor to protect consistency.",
+                                    sourceContext = "Multi-Agent Council (Habit Agent)",
+                                    minimumAction = "Complete 2 minutes only",
+                                    journeyDays = 21,
+                                    cadence = "daily",
+                                    dedupKey = "AGENT_HAB_RECOVER_${atRiskTitle!!.lowercase()}_${todayDateKey(nowMillis)}",
+                                ),
+                            )
+                            "Proposed habit recovery anchor"
+                        }
                     }
                 }
 
@@ -441,7 +505,7 @@ object MultiAgentOrchestrator {
             ordered += AgentId.CAREER
             ordered += AgentId.LEARNING
         }
-        if (l.contains("finance") || l.contains("budget") || l.contains("money") || l.contains("saving") || l.contains("full")) {
+        if (l.contains("finance") || l.contains("budget") || l.contains("money") || l.contains("saving") || l.contains("cashflow") || l.contains("cash flow") || l.contains("full")) {
             ordered += AgentId.FINANCE
         }
         ordered += AgentId.PRODUCTIVITY

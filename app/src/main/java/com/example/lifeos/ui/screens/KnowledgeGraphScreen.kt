@@ -15,13 +15,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddLink
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.example.lifeos.data.db.KnowledgeEdgeEntity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +95,7 @@ fun KnowledgeGraphScreen(
     var selectedNode by remember { mutableStateOf<KnowledgeNode?>(allNodes.firstOrNull()) }
     var summaryText by remember { mutableStateOf<String?>(null) }
     var showCreateLink by remember { mutableStateOf(false) }
+    var editingEdge by remember { mutableStateOf<KnowledgeEdgeEntity?>(null) }
     var duplicateReport by remember { mutableStateOf<List<DuplicateCandidate>?>(null) }
 
     val matchingNodes = remember(searchQuery, selectedType, allNodes) {
@@ -233,13 +237,29 @@ fun KnowledgeGraphScreen(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text("${e.relationType.label} -> [${target.type.label}] ${target.title}", style = MaterialTheme.typography.bodyMedium, color = c.text)
-                                    if (e.notes.isNotBlank()) MutedText(e.notes)
+                                    val strengthPct = (e.strength * 100).roundToInt()
+                                    val metaLine = buildString {
+                                        if (e.label.isNotBlank() && e.label != e.relationType.label) append("${e.label} · ")
+                                        append("Strength ${strengthPct}%")
+                                        if (e.notes.isNotBlank()) append(" · ${e.notes}")
+                                    }
+                                    MutedText(metaLine)
                                 }
-                                IconButton(
-                                    onClick = { scope.launch { vm.deleteKnowledgeEdge(e.id) } },
-                                    modifier = Modifier.testTag("kg_del_edge_${e.id}"),
-                                ) {
-                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete relationship", tint = c.muted)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = {
+                                            editingEdge = edgesRaw.firstOrNull { it.id == e.id }
+                                        },
+                                        modifier = Modifier.testTag("kg_edit_edge_${e.id}"),
+                                    ) {
+                                        Icon(Icons.Outlined.Edit, contentDescription = "Edit relationship", tint = c.accent)
+                                    }
+                                    IconButton(
+                                        onClick = { scope.launch { vm.deleteKnowledgeEdge(e.id) } },
+                                        modifier = Modifier.testTag("kg_del_edge_${e.id}"),
+                                    ) {
+                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete relationship", tint = c.muted)
+                                    }
                                 }
                             }
                         }
@@ -326,6 +346,83 @@ fun KnowledgeGraphScreen(
                 ) { Text("Create Link", color = c.accent) }
             },
             dismissButton = { TextButton(onClick = { showCreateLink = false }) { Text("Cancel", color = c.muted) } },
+        )
+    }
+
+    editingEdge?.let { edgeToEdit ->
+        var editRel by remember(edgeToEdit.id) {
+            mutableStateOf(KnowledgeRelationType.entries.firstOrNull { it.key == edgeToEdit.relationType } ?: KnowledgeRelationType.SUPPORTS)
+        }
+        var editLabel by remember(edgeToEdit.id) { mutableStateOf(edgeToEdit.label) }
+        var editStrength by remember(edgeToEdit.id) { mutableStateOf(edgeToEdit.strength.toFloat().coerceIn(0.2f, 1.0f)) }
+        var editNotes by remember(edgeToEdit.id) { mutableStateOf(edgeToEdit.notes) }
+
+        AlertDialog(
+            onDismissRequest = { editingEdge = null },
+            containerColor = c.surface,
+            title = { Text("Edit Relationship", color = c.text) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Eyebrow("RELATIONSHIP TYPE")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        KnowledgeRelationType.entries.forEach { r ->
+                            FilterChipPill(
+                                label = r.label,
+                                selected = editRel == r,
+                                onClick = {
+                                    editRel = r
+                                    if (editLabel.isBlank() || KnowledgeRelationType.entries.any { it.label == editLabel }) {
+                                        editLabel = r.label
+                                    }
+                                },
+                                testTag = "kg_edit_rel_${r.key}",
+                            )
+                        }
+                    }
+                    LifeosTextField(
+                        value = editLabel,
+                        onValueChange = { editLabel = it },
+                        label = "Edge label",
+                        testTag = "kg_edit_edge_label_input",
+                    )
+                    Text(
+                        "Strength: ${(editStrength * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = c.sub,
+                    )
+                    Slider(
+                        value = editStrength,
+                        onValueChange = { editStrength = it },
+                        valueRange = 0.2f..1.0f,
+                    )
+                    LifeosTextField(
+                        value = editNotes,
+                        onValueChange = { editNotes = it },
+                        label = "Relationship notes",
+                        testTag = "kg_edit_edge_notes_input",
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            vm.updateKnowledgeEdge(
+                                edgeToEdit.copy(
+                                    relationType = editRel.key,
+                                    label = editLabel.trim().ifBlank { editRel.label },
+                                    strength = editStrength.toDouble(),
+                                    notes = editNotes.trim(),
+                                ),
+                            )
+                            vm.showMessage("Relationship updated.")
+                        }
+                        editingEdge = null
+                    },
+                    modifier = Modifier.testTag("kg_edit_edge_save_btn"),
+                ) { Text("Save Changes", color = c.accent) }
+            },
+            dismissButton = { TextButton(onClick = { editingEdge = null }) { Text("Cancel", color = c.muted) } },
         )
     }
 }

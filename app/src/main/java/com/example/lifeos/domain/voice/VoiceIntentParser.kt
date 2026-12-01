@@ -30,6 +30,9 @@ object VoiceIntentParser {
         listOf("vault") to "vault",
         listOf("library", "books") to "library",
         listOf("wisdom") to "wisdom",
+        listOf("calendar", "agenda") to "calendar",
+        listOf("decision", "decisions", "decision lab") to "decisions",
+        listOf("voice", "voice assistant") to "voice",
         listOf("search", "second brain") to "search",
     )
 
@@ -126,9 +129,28 @@ object VoiceIntentParser {
         }
 
         // 6. Voice task creation
-        val taskMatch = Regex("""^(?:create|add|schedule|remind me to)\s+(?:a\s+)?(?:task\s+)?(.+)$""", RegexOption.IGNORE_CASE).find(raw.trim())
-        if (taskMatch != null && !lower.startsWith("remind me to ") && lower.contains("task") || lower.startsWith("add task") || lower.startsWith("create task")) {
-            var body = taskMatch!!.groupValues[1].trim()
+        if (lower == "add task" || lower == "create task" || lower == "schedule task" || lower == "new task") {
+            return ParsedVoiceIntent(
+                rawTranscript = raw,
+                kind = VoiceIntentKind.COMMAND,
+                actionType = VoiceActionType.CREATE_TASK,
+                title = "",
+                dueDate = baseDate.toString(),
+            )
+        }
+        val explicitTaskMatch = Regex("""^(?:create|add|schedule)\s+(?:a\s+)?(?:task|todo)\s*(?:to|:)?\s+(.+)$""", RegexOption.IGNORE_CASE).find(raw)
+        val remindTaskMatch = Regex("""^remind\s+me\s+to\s+(.+)$""", RegexOption.IGNORE_CASE).find(raw)
+        val inlineTaskMatch = if (
+            (lower.startsWith("create ") || lower.startsWith("add ") || lower.startsWith("schedule ")) &&
+            lower.contains("task")
+        ) {
+            Regex("""^(?:create|add|schedule)\s+(?:a\s+)?(?:task\s+)?(.+)$""", RegexOption.IGNORE_CASE).find(raw)
+        } else {
+            null
+        }
+        val taskMatch = explicitTaskMatch ?: remindTaskMatch ?: inlineTaskMatch
+        if (taskMatch != null) {
+            var body = taskMatch.groupValues[1].trim()
             val priority = extractPriority(body)
             body = stripPriorityWords(body)
             var due: String? = null
@@ -147,8 +169,29 @@ object VoiceIntentParser {
             )
         }
 
+        // 6b. Voice wellbeing check-in ("log wellbeing energy 4 stress 2 sleep 7.5")
+        if (lower.startsWith("log wellbeing") || lower.startsWith("wellbeing ") ||
+            (lower.contains("energy ") && (lower.contains("stress ") || lower.contains("sleep ")))
+        ) {
+            val energy = Regex("""energy\s+(\d)""").find(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 5)
+            val stress = Regex("""stress\s+(\d)""").find(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 5)
+            val sleep = Regex("""sleep\s+(\d+(?:\.\d+)?)""").find(lower)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.coerceIn(0.0, 24.0)
+            if (energy != null || stress != null || sleep != null) {
+                return ParsedVoiceIntent(
+                    rawTranscript = raw,
+                    kind = VoiceIntentKind.COMMAND,
+                    actionType = VoiceActionType.LOG_WELLBEING,
+                    title = "Wellbeing Check-in",
+                    wellbeingEnergy = energy ?: 3,
+                    wellbeingStress = stress ?: 2,
+                    wellbeingSleepHours = sleep ?: 7.5,
+                )
+            }
+        }
+
         // 7. Voice habit check-in
         val habitMatch = Regex("""^(?:check in|log habit|complete habit|did habit|mark habit)\s+(.+)$""", RegexOption.IGNORE_CASE).find(raw.trim())
+            ?: Regex("""^(?:did|completed|finished)\s+(?:my\s+)?(.+?)\s+habit$""", RegexOption.IGNORE_CASE).find(raw.trim())
         if (habitMatch != null) {
             return ParsedVoiceIntent(
                 rawTranscript = raw,

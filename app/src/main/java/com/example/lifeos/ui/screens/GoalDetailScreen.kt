@@ -17,13 +17,11 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +36,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lifeos.data.remote.GeminiClient
+import com.example.lifeos.domain.Milestone
 import com.example.lifeos.domain.StageState
 import com.example.lifeos.domain.checkinStreak
 import com.example.lifeos.domain.computeStages
@@ -126,12 +125,13 @@ fun GoalDetailScreen(
     val reschedulePreview = remember(ownTasks) { previewReschedule(ownTasks) }
 
     var newMilestoneTitle by remember { mutableStateOf("") }
+    var newMilestoneDate by remember { mutableStateOf("") }
+    var editingMilestone by remember { mutableStateOf<Milestone?>(null) }
     var newTaskTitle by remember { mutableStateOf("") }
     var evValue by remember { mutableStateOf("") }
     var evNote by remember { mutableStateOf("") }
     var checkinNext by remember { mutableStateOf("") }
     var showCompleteDialog by remember { mutableStateOf(false) }
-    var completionReason by remember { mutableStateOf("") }
     var completionError by remember { mutableStateOf<String?>(null) }
     var aiReviewMsg by remember { mutableStateOf<String?>(null) }
     var remHour by remember { mutableStateOf("9") }
@@ -241,7 +241,7 @@ fun GoalDetailScreen(
                 LifeosCard {
                     ownMilestones.forEach { m ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().testTag("goal_milestone_${m.id}"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -257,32 +257,54 @@ fun GoalDetailScreen(
                                         tint = if (m.completed) c.accent else c.muted,
                                     )
                                 }
-                                Text(
-                                    text = m.title,
-                                    color = if (m.completed) c.muted else c.text,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                )
+                                Column {
+                                    Text(
+                                        text = m.title,
+                                        color = if (m.completed) c.muted else c.text,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
+                                    m.targetDate?.takeIf { it.isNotBlank() }?.let { dt ->
+                                        MutedText("Target: $dt")
+                                    }
+                                }
                             }
-                            IconButton(onClick = { scope.launch { vm.deleteMilestone(m.id) } }) {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete milestone", tint = c.bad)
+                            Row {
+                                IconButton(
+                                    onClick = { editingMilestone = m },
+                                    modifier = Modifier.testTag("goal_edit_milestone_${m.id}"),
+                                ) {
+                                    Icon(Icons.Outlined.Edit, contentDescription = "Edit milestone ${m.title}", tint = c.sub)
+                                }
+                                IconButton(onClick = { scope.launch { vm.deleteMilestone(m.id) } }) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete milestone", tint = c.bad)
+                                }
                             }
                         }
                     }
+                    LifeosTextField(
+                        value = newMilestoneTitle,
+                        onValueChange = { newMilestoneTitle = it },
+                        label = "Add milestone",
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "goal_add_milestone_input",
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         LifeosTextField(
-                            value = newMilestoneTitle,
-                            onValueChange = { newMilestoneTitle = it },
-                            label = "Add milestone",
+                            value = newMilestoneDate,
+                            onValueChange = { newMilestoneDate = it },
+                            label = "Target date (YYYY-MM-DD)",
+                            placeholder = "Optional",
                             modifier = Modifier.weight(1f),
-                            testTag = "goal_add_milestone_input",
+                            testTag = "goal_add_milestone_date",
                         )
                         SecondaryBtn(
                             label = "Add",
                             enabled = newMilestoneTitle.trim().isNotEmpty(),
                             onClick = {
                                 scope.launch {
-                                    vm.addMilestone(goal.id, newMilestoneTitle)
+                                    vm.addMilestone(goal.id, newMilestoneTitle, newMilestoneDate.trim().takeIf { it.isNotEmpty() })
                                     newMilestoneTitle = ""
+                                    newMilestoneDate = ""
                                 }
                             },
                             testTag = "goal_add_milestone_btn",
@@ -526,37 +548,33 @@ fun GoalDetailScreen(
     }
 
     if (showCompleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showCompleteDialog = false },
-            containerColor = c.surface,
-            title = { Text("Complete Goal with Evidence", color = c.text) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MutedText("Completing a goal requires written completion evidence.")
-                    LifeosTextField(
-                        value = completionReason,
-                        onValueChange = { completionReason = it; completionError = null },
-                        label = "Completion evidence",
-                        singleLine = false,
-                        minLines = 2,
-                        testTag = "goal_complete_reason_input",
-                    )
-                    if (completionError != null) Text(completionError ?: "", color = c.badText)
+        GoalCompleteDialog(
+            onDismiss = {
+                showCompleteDialog = false
+                completionError = null
+            },
+            error = completionError,
+            onConfirm = { reason ->
+                scope.launch {
+                    val res = vm.completeGoal(goal.id, reason)
+                    if (res.isSuccess) {
+                        showCompleteDialog = false
+                        completionError = null
+                    } else {
+                        completionError = "Please write brief evidence confirming the outcome was achieved."
+                    }
                 }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            val res = vm.completeGoal(goal.id, completionReason)
-                            if (res.isSuccess) showCompleteDialog = false
-                            else completionError = "Please write brief evidence confirming the outcome was achieved."
-                        }
-                    },
-                ) { Text("Complete", color = c.accent) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCompleteDialog = false }) { Text("Cancel", color = c.muted) }
+        )
+    }
+
+    editingMilestone?.let { ms ->
+        GoalMilestoneEditDialog(
+            milestone = ms,
+            onDismiss = { editingMilestone = null },
+            onSave = { newTitle, newDate ->
+                scope.launch { vm.updateMilestone(ms, newTitle, newDate) }
+                editingMilestone = null
             },
         )
     }

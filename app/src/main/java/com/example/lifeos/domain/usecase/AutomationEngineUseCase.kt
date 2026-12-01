@@ -1,6 +1,15 @@
 package com.example.lifeos.domain.usecase
 
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
 import androidx.room.withTransaction
+import com.example.lifeos.MainActivity
+import com.example.lifeos.R
+import com.example.lifeos.audio.NotificationCategory
+import com.example.lifeos.audio.SoundEngine
 import com.example.lifeos.data.db.AutomationExecutionEntity
 import com.example.lifeos.data.db.AutomationWorkflowEntity
 import com.example.lifeos.data.db.LifeosReliability
@@ -18,9 +27,11 @@ import com.example.lifeos.domain.Reminder
 import com.example.lifeos.domain.TaskItem
 import com.example.lifeos.domain.automation.AutomationEvaluator
 import com.example.lifeos.domain.todayDateKey
+import com.example.lifeos.notifications.ReminderReceiver
 import com.example.lifeos.notifications.ReminderScheduler
 import java.time.LocalTime
 import java.util.UUID
+import kotlin.math.abs
 
 class AutomationEngineUseCase(private val repo: LifeosRepository) {
 
@@ -346,8 +357,46 @@ class AutomationEngineUseCase(private val repo: LifeosRepository) {
 
             AutomationActionType.NOTIFY_USER -> {
                 val title = action.title.ifBlank { wf.name }
-                repo.store.logAudit("automation", "info", "Notification: $title", action.detail)
-                "Notified user: $title"
+                val body = action.detail.ifBlank { "Triggered by ${event.triggerType.label}" }
+                val posted = runCatching {
+                    val ctx = repo.context
+                    ReminderScheduler.ensureChannel(ctx)
+                    val prefs = SoundEngine.loadPrefs(ctx)
+                    val cat = NotificationCategory.TASK_REMINDER
+                    val catCfg = prefs.configFor(cat)
+                    if (!ReminderScheduler.hasNotificationPermission(ctx) || !catCfg.enabled) {
+                        return@runCatching false
+                    }
+                    val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    val tapIntent = Intent(ctx, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    }
+                    val notifId = abs(("auto_${wf.id}_${event.eventId}").hashCode())
+                    val pending = PendingIntent.getActivity(
+                        ctx,
+                        notifId,
+                        tapIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    val quiet = SoundEngine.isWithinQuietHours(prefs)
+                    val notif = NotificationCompat.Builder(ctx, cat.channelId)
+                        .setSmallIcon(R.drawable.lifeos_icon_1796045136725)
+                        .setContentTitle(title)
+                        .setContentText(if (quiet) "$body (Quiet hours)" else body)
+                        .setAutoCancel(true)
+                        .setSilent(quiet)
+                        .setContentIntent(pending)
+                        .build()
+                    nm.notify(notifId, notif)
+                    true
+                }.getOrDefault(false)
+                repo.store.logAudit(
+                    "automation",
+                    "info",
+                    "Notification: $title (osPosted=$posted)",
+                    body,
+                )
+                if (posted) "Notified user: $title" else "Logged notification (OS permission/channel off): $title"
             }
         }
     }

@@ -1,14 +1,17 @@
 package com.example.lifeos.data.remote
 
 import com.example.lifeos.data.db.AiUsageLogEntity
+import com.example.lifeos.data.db.LifeosReliability
 import com.example.lifeos.data.repository.LifeosRepository
 import com.example.lifeos.domain.AgentPermissionConfig
 import com.example.lifeos.domain.AiPlatformPrefs
 import com.example.lifeos.domain.AiPlatformResponse
+import com.example.lifeos.domain.AiProposal
 import com.example.lifeos.domain.AiProviderConfig
 import com.example.lifeos.domain.AiProviderTestResult
 import com.example.lifeos.domain.AiProviderType
 import com.example.lifeos.domain.AiToolExecutionTrace
+import com.example.lifeos.domain.CoachFormat
 import com.example.lifeos.domain.CoachMessage
 import com.example.lifeos.domain.Goal
 import com.example.lifeos.domain.IntelligencePrivacyConfig
@@ -30,6 +33,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.URI
 import java.net.URLEncoder
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -82,8 +86,19 @@ class AiPlatformService(
                     message = "Local offline engine active (${config.model}).",
                 )
             }
+            val base = defaultOrConfiguredBaseUrl(config)
+            val urlValidation = validateEndpointUrl(base)
+            if (urlValidation != null) {
+                return@withContext AiProviderTestResult(
+                    providerId = config.id,
+                    reachable = false,
+                    latencyMs = 0L,
+                    message = urlValidation,
+                )
+            }
             val key = (apiKeyOverride ?: repo.secureStorage.getProviderApiKey(config.id)).trim()
-            if (key.isEmpty()) {
+            val allowsKeylessLocal = config.type == AiProviderType.OPENAI_COMPATIBLE && isLocalUrl(base)
+            if (key.isEmpty() && !allowsKeylessLocal) {
                 return@withContext AiProviderTestResult(
                     providerId = config.id,
                     reachable = false,
@@ -91,7 +106,6 @@ class AiPlatformService(
                     message = "Missing API key for ${config.displayName}.",
                 )
             }
-            val base = config.baseUrl.trimEnd('/')
             runCatching {
                 val req = when (config.type) {
                     AiProviderType.GEMINI -> {
@@ -105,11 +119,9 @@ class AiPlatformService(
                             .build()
                     }
                     AiProviderType.OPENAI_COMPATIBLE -> {
-                        Request.Builder()
-                            .url("$base/models")
-                            .addHeader("authorization", "Bearer $key")
-                            .get()
-                            .build()
+                        val b = Request.Builder().url("$base/models").get()
+                        if (key.isNotEmpty()) b.addHeader("authorization", "Bearer $key")
+                        b.build()
                     }
                     AiProviderType.LOCAL_DETERMINISTIC -> error("unreachable")
                 }
@@ -122,7 +134,12 @@ class AiPlatformService(
                     }
                 }
             }.getOrElse { err ->
-                AiProviderTestResult(config.id, false, System.currentTimeMillis() - started, err.message ?: "Connection failed")
+                AiProviderTestResult(
+                    config.id,
+                    false,
+                    System.currentTimeMillis() - started,
+                    LifeosReliability.redactSensitive(err.message ?: "Connection failed"),
+                )
             }
         }
 
@@ -160,11 +177,21 @@ class AiPlatformService(
         var attempts = 0
         for (provider in orderedProviders) {
             val isRemote = provider.type != AiProviderType.LOCAL_DETERMINISTIC
+            val effectiveBase = defaultOrConfiguredBaseUrl(provider)
             val key = apiKeyOverrides[provider.id] ?: repo.secureStorage.getProviderApiKey(provider.id)
-            if (isRemote && key.isBlank()) {
-                lastError = "No API key configured for ${provider.displayName}."
-                if (!prefs.enableFallbackChain) break
-                continue
+            val allowsKeylessLocal = provider.type == AiProviderType.OPENAI_COMPATIBLE && isLocalUrl(effectiveBase)
+            if (isRemote) {
+                val urlErr = validateEndpointUrl(effectiveBase)
+                if (urlErr != null) {
+                    lastError = urlErr
+                    if (!prefs.enableFallbackChain) break
+                    continue
+                }
+                if (key.isBlank() && !allowsKeylessLocal) {
+                    lastError = "No API key configured for ${provider.displayName}."
+                    if (!prefs.enableFallbackChain) break
+                    continue
+                }
             }
 
             attempts++
@@ -174,10 +201,11 @@ class AiPlatformService(
                 privacy = prefs.memoryPrivacy,
                 isRemoteProvider = isRemote,
             )
+            val useToolsForProvider = prefs.enableStructuredToolCalling && provider.capabilities.supportsToolCalling
             val fullSystem = listOf(
                 systemPrompt,
                 AiMemoryEngine.formatMemoryBlock(recalled),
-                toolCatalogBlock,
+                if (useToolsForProvider) toolCatalogBlock else "",
             ).filter { it.isNotBlank() }.joinToString("\n\n")
 
             val started = System.currentTimeMillis()
@@ -186,24 +214,30 @@ class AiPlatformService(
 
             if (singleRes.isSuccess) {
                 var rawText = singleRes.getOrThrow().text
-                var promptTokens = singleRes.getOrThrow().promptTokens
-                var completionTokens = singleRes.getOrThrow().completionTokens
+                val promptTokens = singleRes.getOrThrow().promptTokens
+                val completionTokens = singleRes.getOrThrow().completionTokens
                 val traces = mutableListOf<AiToolExecutionTrace>()
 
-                if (prefs.enableStructuredToolCalling) {
+                if (useToolsForProvider) {
                     val toolReq = parseToolCallRequest(rawText)
                     if (toolReq != null) {
                         val outcome = toolRegistry.execute(
-                            request = toolReq.copy(callerType = "COACH", callerId = provider.id, confirmed = true),
+                            request = toolReq.copy(callerType = "COACH", callerId = provider.id, confirmed = false),
                             privacy = privacy,
                             perms = perms,
                         )
-                        traces += AiToolExecutionTrace(outcome.toolId, outcome.status, outcome.outputText)
-                        rawText = stripToolBlock(rawText).ifBlank {
-                            "Executed ${outcome.toolId} (${outcome.status}): ${outcome.outputText}"
+                        val queuedProposalNote = if (outcome.status == "CONFIRMATION_REQUIRED") {
+                            queueConfirmationProposal(toolReq, provider)
+                        } else {
+                            null
                         }
-                        if (!rawText.contains(outcome.outputText.take(24))) {
-                            rawText = "$rawText\n\nTool Result (${outcome.toolId}): ${outcome.outputText}"
+                        val traceText = queuedProposalNote ?: outcome.outputText
+                        traces += AiToolExecutionTrace(outcome.toolId, outcome.status, traceText)
+                        rawText = stripToolBlock(rawText).ifBlank {
+                            "Tool ${outcome.toolId} (${outcome.status}): $traceText"
+                        }
+                        if (!rawText.contains(traceText.take(24))) {
+                            rawText = "$rawText\n\nTool Result (${outcome.toolId}): $traceText"
                         }
                     }
                 }
@@ -238,7 +272,7 @@ class AiPlatformService(
                     toolTraces = traces,
                 )
             } else {
-                val errMsg = singleRes.exceptionOrNull()?.message ?: "Provider request failed"
+                val errMsg = LifeosReliability.redactSensitive(singleRes.exceptionOrNull()?.message ?: "Provider request failed")
                 lastError = errMsg
                 repo.recordAiUsage(
                     AiUsageLogEntity(
@@ -391,12 +425,14 @@ class AiPlatformService(
                 "max_tokens" to JsonPrimitive(provider.maxTokens),
             ),
         )
-        val req = Request.Builder()
+        val reqBuilder = Request.Builder()
             .url("$base/chat/completions")
             .addHeader("content-type", "application/json")
-            .addHeader("authorization", "Bearer ${apiKey.trim()}")
             .post(payloadObj.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-            .build()
+        if (apiKey.isNotBlank()) {
+            reqBuilder.addHeader("authorization", "Bearer ${apiKey.trim()}")
+        }
+        val req = reqBuilder.build()
 
         runCatching {
             http.newCall(req).execute().use { res ->
@@ -408,9 +444,21 @@ class AiPlatformService(
                 val toolCalls = choiceMsg?.get("tool_calls")?.jsonArray
                 val synthesizedToolBlock = toolCalls?.firstOrNull()?.jsonObject?.let { tc ->
                     val fn = tc["function"]?.jsonObject
-                    val fnName = fn?.get("name")?.jsonPrimitive?.content.orEmpty()
-                    val fnArgs = fn?.get("arguments")?.jsonPrimitive?.content ?: "{}"
-                    if (fnName.isNotBlank()) "\n```tool_call\n{\"toolId\":\"$fnName\",\"params\":$fnArgs}\n```" else ""
+                    val fnName = fn?.get("name")?.jsonPrimitive?.content.orEmpty().trim()
+                    val rawArgs = fn?.get("arguments")?.jsonPrimitive?.content ?: "{}"
+                    if (fnName.isNotBlank()) {
+                        val parsedParams = runCatching { json.parseToJsonElement(rawArgs).jsonObject }
+                            .getOrElse { JsonObject(emptyMap()) }
+                        val blockObj = JsonObject(
+                            mapOf(
+                                "toolId" to JsonPrimitive(fnName),
+                                "params" to parsedParams,
+                            ),
+                        )
+                        "\n```tool_call\n$blockObj\n```"
+                    } else {
+                        ""
+                    }
                 }.orEmpty()
                 val combined = (contentText + synthesizedToolBlock).trim()
                 if (combined.isBlank()) throw IllegalStateException("OpenAI-compatible endpoint returned empty message.")
@@ -472,6 +520,57 @@ class AiPlatformService(
 
     private fun stripToolBlock(text: String): String =
         text.replace(Regex("```tool_call[\\s\\S]*?```", RegexOption.IGNORE_CASE), "").trim()
+
+    private suspend fun queueConfirmationProposal(req: UniversalToolRequest, provider: AiProviderConfig): String? {
+        if (req.toolId == "goal.create") {
+            val title = req.params["title"]?.trim().orEmpty()
+            if (title.length >= 3) {
+                val now = System.currentTimeMillis()
+                val prop = CoachFormat.validateProposal(
+                    AiProposal(
+                        id = UUID.randomUUID().toString(),
+                        createdAt = now,
+                        updatedAt = now,
+                        actionType = "CREATE_GOAL",
+                        title = title,
+                        explanation = "Tool call from ${provider.displayName} requires explicit user confirmation.",
+                        sourceContext = "${provider.displayName} (${provider.model})",
+                        priority = req.params["priority"]?.takeIf { it.isNotBlank() } ?: "medium",
+                        targetDate = req.params["targetDate"]?.takeIf { it.isNotBlank() },
+                        dedupKey = "TOOL_GOAL_${title.lowercase()}",
+                    ),
+                )
+                repo.store.put("ai_proposals", prop.id, prop)
+                return "Queued goal proposal \"$title\" for your approval in Proposals."
+            }
+        }
+        return null
+    }
+
+    private fun defaultOrConfiguredBaseUrl(config: AiProviderConfig): String = when (config.type) {
+        AiProviderType.GEMINI -> config.baseUrl.ifBlank { "https://generativelanguage.googleapis.com/v1beta" }.trimEnd('/')
+        AiProviderType.OPENAI_COMPATIBLE -> config.baseUrl.ifBlank { "https://api.openai.com/v1" }.trimEnd('/')
+        AiProviderType.LOCAL_DETERMINISTIC -> config.baseUrl
+    }
+
+    private fun isLocalUrl(url: String): Boolean {
+        val host = runCatching { URI(url).host?.lowercase().orEmpty() }.getOrDefault("")
+        return host.isNotBlank() && repo.apiClient.isLocalDevelopmentHost(host)
+    }
+
+    private fun validateEndpointUrl(url: String): String? {
+        val uri = runCatching { URI(url) }.getOrNull()
+            ?: return "Invalid AI endpoint URL."
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        val host = uri.host.orEmpty()
+        if (scheme !in listOf("http", "https") || host.isBlank()) {
+            return "AI endpoint URL must start with https:// or http://."
+        }
+        if (scheme != "https" && !repo.apiClient.isLocalDevelopmentHost(host)) {
+            return "Remote AI endpoints must use HTTPS (plain HTTP allowed only for localhost/LAN)."
+        }
+        return null
+    }
 
     private fun approxTokens(charCount: Int): Int = max(1, (charCount + 3) / 4)
 

@@ -159,8 +159,8 @@ class Lifeos10UiTest {
             }
         }
 
-        // Scroll the Sync card into the vertical viewport before scrolling the horizontal chips row
-        composeRule.onNodeWithTag("settings_server_url_input").performScrollTo()
+        // Scroll the Sync strategy row into the vertical viewport before scrolling the horizontal chips row
+        composeRule.onNodeWithTag("settings_sync_strategy_row").performScrollTo()
         composeRule.onNodeWithTag("settings_sync_strategy_keep_local").performScrollTo().performClick()
         waitUntilIdle {
             vm.syncConflictStrategy.value == ConflictStrategy.KEEP_LOCAL

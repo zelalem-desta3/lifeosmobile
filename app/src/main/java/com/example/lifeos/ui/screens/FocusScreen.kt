@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lifeos.audio.SoundEngine
 import com.example.lifeos.audio.SoundPreset
@@ -128,8 +132,19 @@ fun FocusScreen(
     val focusTotalMins = remember(sessions) { sessions.sumOf { it.fields["minutes"]?.toIntOrNull() ?: 0 } }
     val avgMins = if (sessions.isNotEmpty()) focusTotalMins / sessions.size else 0
 
-    val hasNotifPerm = remember { ReminderScheduler.hasNotificationPermission(context) }
-    val ignoringBattery = remember { ReminderScheduler.isIgnoringBatteryOptimizations(context) }
+    var hasNotifPerm by remember { mutableStateOf(ReminderScheduler.hasNotificationPermission(context)) }
+    var ignoringBattery by remember { mutableStateOf(ReminderScheduler.isIgnoringBatteryOptimizations(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotifPerm = ReminderScheduler.hasNotificationPermission(context)
+                ignoringBattery = ReminderScheduler.isIgnoringBatteryOptimizations(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Scaffold(
         containerColor = c.bg,

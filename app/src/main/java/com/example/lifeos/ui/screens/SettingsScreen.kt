@@ -273,7 +273,12 @@ fun SettingsScreen(
                     SecondaryBtn("Account", { onNavigate(Route.Account) }, testTag = "settings_account_btn")
                 }
                 Eyebrow("SYNC CONFLICT RESOLUTION STRATEGY")
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .testTag("settings_sync_strategy_row"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     ConflictStrategy.entries.forEach { st ->
                         FilterChipPill(
                             label = when (st) {

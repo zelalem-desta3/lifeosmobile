@@ -29,6 +29,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lifeos.audio.NotificationCategory
 import com.example.lifeos.audio.SoundEngine
@@ -63,8 +67,19 @@ fun NotificationCenterScreen(
     val c = LocalLifeosColors.current
     val context = LocalContext.current
     val audioPrefs by vm.audioPrefs.collectAsStateWithLifecycle()
-    val hasNotifPerm = remember { ReminderScheduler.hasNotificationPermission(context) }
-    val ignoringBattery = remember { ReminderScheduler.isIgnoringBatteryOptimizations(context) }
+    var hasNotifPerm by remember { mutableStateOf(ReminderScheduler.hasNotificationPermission(context)) }
+    var ignoringBattery by remember { mutableStateOf(ReminderScheduler.isIgnoringBatteryOptimizations(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotifPerm = ReminderScheduler.hasNotificationPermission(context)
+                ignoringBattery = ReminderScheduler.isIgnoringBatteryOptimizations(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var pickingCategory by remember { mutableStateOf<NotificationCategory?>(null) }
 
     val ringtonePicker = rememberLauncherForActivityResult(

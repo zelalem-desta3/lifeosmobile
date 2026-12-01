@@ -1,17 +1,20 @@
 package com.example.lifeos.domain.tools
 
 import com.example.lifeos.data.db.AiMemoryEntity
+import com.example.lifeos.data.db.KnowledgeEdgeEntity
 import com.example.lifeos.data.db.UniversalToolExecutionEntity
 import com.example.lifeos.data.repository.LifeosRepository
 import com.example.lifeos.domain.AgentPermissionConfig
 import com.example.lifeos.domain.CareerObjective
 import com.example.lifeos.domain.Checkin
 import com.example.lifeos.domain.DataScope
+import com.example.lifeos.domain.DecisionRecord
 import com.example.lifeos.domain.FeatureRecord
 import com.example.lifeos.domain.Goal
 import com.example.lifeos.domain.Habit
 import com.example.lifeos.domain.HabitLog
 import com.example.lifeos.domain.IntelligencePrivacyConfig
+import com.example.lifeos.domain.KnowledgeRelationType
 import com.example.lifeos.domain.LearningRoadmap
 import com.example.lifeos.domain.Milestone
 import com.example.lifeos.domain.SkillItem
@@ -23,6 +26,7 @@ import com.example.lifeos.domain.UniversalToolSpec
 import com.example.lifeos.domain.agent.AgentToolRegistry
 import com.example.lifeos.domain.ai.AiMemoryEngine
 import com.example.lifeos.domain.career.CareerLearningEngine
+import com.example.lifeos.domain.isValidGoalDate
 import com.example.lifeos.domain.knowledge.KnowledgeGraphEngine
 import com.example.lifeos.domain.predictive.PredictiveEngine
 import com.example.lifeos.domain.rankOpenTasks
@@ -194,6 +198,82 @@ class UniversalToolRegistry(private val repo: LifeosRepository) {
             requiredScope = DataScope.ACHIEVEMENTS,
             defaultTimeoutMs = 8_000L,
         ),
+        UniversalToolSpec(
+            toolId = "milestone.create",
+            name = "Create Goal Milestone",
+            description = "Adds a milestone under a specified or active goal.",
+            requiredScope = DataScope.GOALS,
+            isWriteAction = true,
+            params = listOf(
+                ToolParamSpec("title", "string", required = true, description = "Milestone title (min 2 chars)"),
+                ToolParamSpec("goalId", "string", required = false, description = "Optional goal ID"),
+                ToolParamSpec("targetDate", "string", required = false, description = "YYYY-MM-DD"),
+            ),
+        ),
+        UniversalToolSpec(
+            toolId = "checkin.log",
+            name = "Log Daily Goal Check-In",
+            description = "Records an on_track/behind/blocked check-in for an active goal.",
+            requiredScope = DataScope.GOALS,
+            isWriteAction = true,
+            params = listOf(
+                ToolParamSpec("status", "string", required = false, description = "on_track | behind | blocked"),
+                ToolParamSpec("goalId", "string", required = false),
+                ToolParamSpec("nextAction", "string", required = false),
+            ),
+        ),
+        UniversalToolSpec(
+            toolId = "focus.resume",
+            name = "Resume Focus Session",
+            description = "Resumes the paused or ready FocusTimerManager session.",
+            requiredScope = DataScope.FOCUS,
+            isWriteAction = true,
+        ),
+        UniversalToolSpec(
+            toolId = "note.create",
+            name = "Save Second Brain Note",
+            description = "Creates a searchable knowledge note in Second Brain.",
+            requiredScope = DataScope.KNOWLEDGE,
+            isWriteAction = true,
+            params = listOf(
+                ToolParamSpec("title", "string", required = true),
+                ToolParamSpec("body", "string", required = false),
+                ToolParamSpec("tags", "string", required = false),
+            ),
+        ),
+        UniversalToolSpec(
+            toolId = "knowledge.link",
+            name = "Link Knowledge Graph Nodes",
+            description = "Creates a typed Knowledge Graph edge between two entity IDs.",
+            requiredScope = DataScope.KNOWLEDGE,
+            isWriteAction = true,
+            params = listOf(
+                ToolParamSpec("fromId", "string", required = true),
+                ToolParamSpec("toId", "string", required = true),
+                ToolParamSpec("relationType", "string", required = false, description = "supports | blocks | depends_on | prepares_for"),
+                ToolParamSpec("notes", "string", required = false),
+            ),
+        ),
+        UniversalToolSpec(
+            toolId = "decision.list",
+            name = "List Decision Lab Records",
+            description = "Lists recent decisions and chosen options from Decision Lab.",
+            requiredScope = DataScope.GOALS,
+            params = listOf(ToolParamSpec("limit", "int", required = false)),
+        ),
+        UniversalToolSpec(
+            toolId = "wellbeing.log",
+            name = "Log Wellbeing Check-In",
+            description = "Records energy, stress, sleep hours, and optional note in Life Balance.",
+            requiredScope = DataScope.WELLBEING,
+            isWriteAction = true,
+            params = listOf(
+                ToolParamSpec("energy", "int", required = false, description = "1..5"),
+                ToolParamSpec("stress", "int", required = false, description = "1..5"),
+                ToolParamSpec("sleepHours", "double", required = false, description = "0..24"),
+                ToolParamSpec("note", "string", required = false),
+            ),
+        ),
     )
 
     fun getSpec(toolId: String): UniversalToolSpec? = specs.firstOrNull { it.toolId == toolId }
@@ -353,6 +433,9 @@ class UniversalToolRegistry(private val repo: LifeosRepository) {
                 when (p.type) {
                     "int" -> if (v.toIntOrNull() == null) return "Parameter '${p.name}' must be an integer."
                     "double" -> if (v.toDoubleOrNull() == null) return "Parameter '${p.name}' must be a valid number."
+                }
+                if ((p.name == "dueAt" || p.name == "targetDate") && !isValidGoalDate(v.take(10))) {
+                    return "Parameter '${p.name}' must be YYYY-MM-DD."
                 }
             }
         }
@@ -561,6 +644,136 @@ class UniversalToolRegistry(private val repo: LifeosRepository) {
                 val dash = SystemDiagnosticsUseCase(repo).runFullHealthCheck(probeRemote = false)
                 "Health ${dash.overallStatus.name}: ${dash.checks.count { it.status.name == "HEALTHY" }}/${dash.checks.size} checks healthy." to
                     mapOf("overallStatus" to dash.overallStatus.name)
+            }
+
+            "milestone.create" -> {
+                val title = params["title"]!!.trim()
+                require(title.length >= 2) { "Milestone title must be at least 2 characters." }
+                val activeGoals = repo.store.list<Goal>("goals").filter { it.status == "active" }
+                val targetGoalId = params["goalId"]?.takeIf { id -> activeGoals.any { it.id == id } }
+                    ?: activeGoals.firstOrNull()?.id
+                    ?: throw IllegalStateException("No active goal available for milestone.")
+                val ms = Milestone(
+                    id = UUID.randomUUID().toString(),
+                    goalId = targetGoalId,
+                    title = title,
+                    targetDate = params["targetDate"]?.trim()?.takeIf { it.isNotBlank() },
+                )
+                repo.store.put("milestones", ms.id, ms)
+                "Created milestone \"${ms.title}\"." to mapOf("milestoneId" to ms.id, "goalId" to targetGoalId)
+            }
+
+            "checkin.log" -> {
+                val activeGoals = repo.store.list<Goal>("goals").filter { it.status == "active" }
+                val targetGoalId = params["goalId"]?.takeIf { id -> activeGoals.any { it.id == id } }
+                    ?: activeGoals.firstOrNull()?.id
+                    ?: throw IllegalStateException("No active goal available for check-in.")
+                val status = when (params["status"]?.trim()?.lowercase()) {
+                    "on_track", "behind", "blocked" -> params["status"]!!.trim().lowercase()
+                    else -> "on_track"
+                }
+                val ch = Checkin(
+                    id = UUID.randomUUID().toString(),
+                    goalId = targetGoalId,
+                    dateKey = today,
+                    status = status,
+                    nextAction = params["nextAction"]?.trim()?.takeIf { it.isNotBlank() },
+                )
+                repo.store.put("checkins", ch.id, ch)
+                "Logged check-in ($status) for goal $targetGoalId." to mapOf("checkinId" to ch.id)
+            }
+
+            "focus.resume" -> {
+                FocusTimerManager.startOrResume(repo.context)
+                "Focus timer resumed." to mapOf("isRunning" to FocusTimerManager.state.value.isRunning.toString())
+            }
+
+            "note.create" -> {
+                val title = params["title"]!!.trim()
+                require(title.length >= 2) { "Note title must be at least 2 characters." }
+                val rec = FeatureRecord(
+                    id = UUID.randomUUID().toString(),
+                    fields = mapOf(
+                        "title" to title,
+                        "body" to (params["body"]?.trim()?.ifBlank { title } ?: title),
+                        "tags" to (params["tags"]?.trim().orEmpty()),
+                    ),
+                    status = "Inbox",
+                )
+                repo.store.put("knowledge_notes", rec.id, rec)
+                "Saved Second Brain note \"$title\"." to mapOf("noteId" to rec.id)
+            }
+
+            "knowledge.link" -> {
+                val fromId = params["fromId"]!!.trim()
+                val toId = params["toId"]!!.trim()
+                require(fromId != toId) { "Cannot link a node to itself." }
+                val allNodes = KnowledgeGraphEngine.buildAllNodes(
+                    goals = repo.store.list("goals"),
+                    milestones = repo.store.list("milestones"),
+                    tasks = repo.store.list("tasks"),
+                    projects = repo.store.list("execution_projects"),
+                    habits = repo.store.list("habits"),
+                    books = repo.assets.books,
+                    notes = repo.store.list("knowledge_notes"),
+                    decisions = repo.store.list("decisions"),
+                    questionnaireRuns = repo.store.list("questionnaires"),
+                    templates = repo.assets.templates,
+                    skills = repo.store.list("skills_inventory"),
+                    roadmaps = repo.store.list("learning_roadmaps"),
+                    careerObjectives = repo.store.list("career_objectives"),
+                    privacy = privacy,
+                )
+                val fromNode = allNodes.firstOrNull { it.id == fromId }
+                    ?: throw IllegalStateException("Source node '$fromId' not found or not authorized.")
+                val toNode = allNodes.firstOrNull { it.id == toId }
+                    ?: throw IllegalStateException("Target node '$toId' not found or not authorized.")
+                val rel = KnowledgeRelationType.entries.firstOrNull {
+                    it.key.equals(params["relationType"]?.trim(), ignoreCase = true)
+                } ?: KnowledgeRelationType.SUPPORTS
+                val edge = KnowledgeEdgeEntity(
+                    id = UUID.randomUUID().toString(),
+                    fromId = fromNode.id,
+                    fromType = fromNode.type.key,
+                    toId = toNode.id,
+                    toType = toNode.type.key,
+                    relationType = rel.key,
+                    label = rel.label,
+                    strength = 0.85,
+                    notes = params["notes"]?.trim().orEmpty(),
+                    createdAt = now,
+                    updatedAt = now,
+                )
+                repo.saveKnowledgeEdge(edge)
+                "Linked \"${fromNode.title}\" --[${rel.label}]--> \"${toNode.title}\"." to mapOf("edgeId" to edge.id)
+            }
+
+            "decision.list" -> {
+                val limit = (params["limit"]?.toIntOrNull() ?: 6).coerceIn(1, 20)
+                val decs = repo.store.list<DecisionRecord>("decisions").take(limit)
+                val summary = if (decs.isEmpty()) "No Decision Lab records found."
+                else decs.joinToString("; ") { "${it.title} (${it.status})" }
+                summary to mapOf("count" to decs.size.toString())
+            }
+
+            "wellbeing.log" -> {
+                val energy = (params["energy"]?.toIntOrNull() ?: 3).coerceIn(1, 5)
+                val stress = (params["stress"]?.toIntOrNull() ?: 2).coerceIn(1, 5)
+                val sleep = (params["sleepHours"]?.toDoubleOrNull() ?: 7.5).coerceIn(0.0, 24.0)
+                val rec = FeatureRecord(
+                    id = UUID.randomUUID().toString(),
+                    fields = mapOf(
+                        "title" to "Wellbeing ($today)",
+                        "energy" to energy.toString(),
+                        "stress" to stress.toString(),
+                        "sleep" to sleep.toString(),
+                        "movement" to "Logged",
+                        "note" to params["note"]?.trim().orEmpty(),
+                    ),
+                    status = if (stress >= 4 || energy <= 2) "Needs attention" else "Logged",
+                )
+                repo.store.put("wellbeing_checkins", rec.id, rec)
+                "Logged wellbeing (Energy $energy/5, Stress $stress/5, Sleep ${sleep}h)." to mapOf("entryId" to rec.id)
             }
 
             else -> throw IllegalArgumentException("Unhandled tool $toolId")
