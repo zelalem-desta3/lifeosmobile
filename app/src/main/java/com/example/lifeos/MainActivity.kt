@@ -78,6 +78,7 @@ import com.example.lifeos.ui.components.CelebrationOverlay
 import com.example.lifeos.ui.navigation.Route
 import com.example.lifeos.ui.screens.AccountScreen
 import com.example.lifeos.ui.screens.AchievementsScreen
+import com.example.lifeos.ui.screens.AiMissionControlScreen
 import com.example.lifeos.ui.screens.AgentOrchestratorScreen
 import com.example.lifeos.ui.screens.AutomationStudioScreen
 import com.example.lifeos.ui.screens.BookReaderScreen
@@ -87,6 +88,7 @@ import com.example.lifeos.ui.screens.CommandCenterScreen
 import com.example.lifeos.ui.screens.DecisionLabScreen
 import com.example.lifeos.ui.screens.DeviceIntegrationsScreen
 import com.example.lifeos.ui.screens.DigitalTwinScreen
+import com.example.lifeos.ui.screens.DiscoveryEngineScreen
 import com.example.lifeos.ui.screens.FeatureModuleScreen
 import com.example.lifeos.ui.screens.FocusScreen
 import com.example.lifeos.ui.screens.FutureSimulatorScreen
@@ -97,16 +99,20 @@ import com.example.lifeos.ui.screens.HabitsScreen
 import com.example.lifeos.ui.screens.InsightsScreen
 import com.example.lifeos.ui.screens.KnowledgeGraphScreen
 import com.example.lifeos.ui.screens.LibraryListScreen
+import com.example.lifeos.ui.screens.LifeTimelineScreen
 import com.example.lifeos.ui.screens.LocalCalendarScreen
 import com.example.lifeos.ui.screens.MoreScreen
 import com.example.lifeos.ui.screens.NotificationCenterScreen
+import com.example.lifeos.ui.screens.PersonalUniverseScreen
 import com.example.lifeos.ui.screens.PlannerScreen
 import com.example.lifeos.ui.screens.PredictiveScreen
 import com.example.lifeos.ui.screens.QuestionnaireWizardScreen
 import com.example.lifeos.ui.screens.QuestionnairesListScreen
+import com.example.lifeos.ui.screens.ResearchRadarScreen
 import com.example.lifeos.ui.screens.SecondBrainSearchScreen
 import com.example.lifeos.ui.screens.ServerEndpointScreen
 import com.example.lifeos.ui.screens.SettingsScreen
+import com.example.lifeos.ui.screens.SkillTreeScreen
 import com.example.lifeos.ui.screens.SystemHealthScreen
 import com.example.lifeos.ui.screens.TodayScreen
 import com.example.lifeos.ui.screens.VaultScreen
@@ -117,6 +123,7 @@ import com.example.lifeos.ui.screens.WorkspacesListScreen
 import com.example.lifeos.ui.theme.LifeosTheme
 import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 private data class TopTabItem(
@@ -129,6 +136,7 @@ private data class TopTabItem(
 
 class MainActivity : FragmentActivity() {
     private val vm: LifeosViewModel by viewModels()
+    private val pendingNavTarget = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -142,6 +150,7 @@ class MainActivity : FragmentActivity() {
             val accentTheme by vm.accentTheme.collectAsStateWithLifecycle()
             val reducedMotion by vm.reducedMotion.collectAsStateWithLifecycle()
             val isLocked by vm.isLocked.collectAsStateWithLifecycle()
+            val navTarget by pendingNavTarget.collectAsStateWithLifecycle()
 
             LifeosTheme(
                 mode = themeMode,
@@ -153,7 +162,12 @@ class MainActivity : FragmentActivity() {
                     activity = this,
                     onUnlocked = { vm.unlockApp() },
                 ) {
-                    LifeosAppShell(vm = vm, reducedMotion = reducedMotion)
+                    LifeosAppShell(
+                        vm = vm,
+                        reducedMotion = reducedMotion,
+                        pendingNavTarget = navTarget,
+                        onClearNavTarget = { pendingNavTarget.value = null },
+                    )
                 }
             }
         }
@@ -176,12 +190,16 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
-        when (intent?.getStringExtra(ReminderReceiver.EXTRA_NAV_TARGET)) {
+        val navTarget = intent?.getStringExtra(ReminderReceiver.EXTRA_NAV_TARGET)
+        when (navTarget) {
             "night_celebration" -> vm.triggerCelebration(
                 title = "Evening Celebration & Debrief",
                 subtitle = "Log today's wins, gratitude, and tomorrow's top priority on the Today tab.",
             )
             "morning_brief" -> vm.showMessage("Good morning! Review your Today focus plan and habits.")
+            "universe", "mission_control", "focus_room", "voice", "skill_tree", "today" -> {
+                pendingNavTarget.value = navTarget
+            }
         }
 
         val data = intent?.data ?: return
@@ -207,6 +225,8 @@ class MainActivity : FragmentActivity() {
 internal fun LifeosAppShell(
     vm: LifeosViewModel,
     reducedMotion: Boolean,
+    pendingNavTarget: String? = null,
+    onClearNavTarget: () -> Unit = {},
 ) {
     val c = LocalLifeosColors.current
     val navController = rememberNavController()
@@ -255,6 +275,18 @@ internal fun LifeosAppShell(
         } else {
             navController.navigate(route) { launchSingleTop = true }
         }
+    }
+
+    LaunchedEffect(pendingNavTarget) {
+        when (pendingNavTarget) {
+            "universe" -> navigateTo(Route.PersonalUniverse)
+            "mission_control" -> navigateTo(Route.AiMissionControl)
+            "focus_room" -> navigateTo(Route.FocusTimer)
+            "voice" -> navigateTo(Route.VoiceAssistant)
+            "skill_tree" -> navigateTo(Route.SkillTree)
+            "today" -> navigateTo(Route.Today)
+        }
+        if (pendingNavTarget != null) onClearNavTarget()
     }
 
     fun navigateByVoiceKey(key: String) {
@@ -390,7 +422,7 @@ internal fun LifeosAppShell(
                         composable<Route.Goals> { GoalsScreen(vm = vm, onNavigate = ::navigateTo) }
                         composable<Route.Planner> { PlannerScreen(vm = vm) }
                         composable<Route.Coach> { CoachScreen(vm = vm, onNavigate = ::navigateTo) }
-                        composable<Route.More> { MoreScreen(onNavigate = ::navigateTo) }
+                        composable<Route.More> { MoreScreen(onNavigate = ::navigateTo, vm = vm) }
 
                         composable<Route.NewGoal> {
                             GoalFormScreen(
@@ -523,6 +555,26 @@ internal fun LifeosAppShell(
                             SystemHealthScreen(vm = vm, onBack = { navController.popBackStack() })
                         }
 
+                        // LIFEOS X Experience & Engagement Routes
+                        composable<Route.PersonalUniverse> {
+                            PersonalUniverseScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.AiMissionControl> {
+                            AiMissionControlScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.SkillTree> {
+                            SkillTreeScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.DiscoveryEngine> {
+                            DiscoveryEngineScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.LifeTimeline> {
+                            LifeTimelineScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.ResearchRadar> {
+                            ResearchRadarScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+                        }
+
                         composable<Route.Account> {
                             AccountScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
                         }
@@ -615,6 +667,13 @@ internal fun resolveVoiceRoute(key: String): Route = when (key) {
     "devices", "device_integrations" -> Route.DeviceIntegrations
     "achievements" -> Route.Achievements
     "system_health" -> Route.SystemHealth
+    "universe", "personal_universe" -> Route.PersonalUniverse
+    "mission_control", "ai_mission_control" -> Route.AiMissionControl
+    "skill_tree", "mastery" -> Route.SkillTree
+    "discovery", "discovery_engine" -> Route.DiscoveryEngine
+    "timeline", "life_timeline" -> Route.LifeTimeline
+    "research", "research_radar" -> Route.ResearchRadar
+    "life_rpg", "rpg" -> Route.Achievements
     else -> Route.Today
 }
 

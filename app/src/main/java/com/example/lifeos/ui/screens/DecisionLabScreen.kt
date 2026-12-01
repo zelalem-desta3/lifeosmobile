@@ -73,6 +73,7 @@ fun DecisionLabScreen(
     val scope = rememberCoroutineScope()
     val decisions by vm.decisions.collectAsStateWithLifecycle()
     val sessionEmail by vm.sessionEmail.collectAsStateWithLifecycle()
+    val featureFlags by vm.featureFlagsX.collectAsStateWithLifecycle()
 
     var showEditor by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<String?>(null) }
@@ -292,6 +293,23 @@ fun DecisionLabScreen(
                                 items = ranked.map { it.first.name to it.second },
                                 valueFormatter = { "${String.format("%.1f", it)}/10" },
                             )
+                        }
+                        if (featureFlags.isEnabled(com.example.lifeos.domain.LifeXFeatureFlag.DECISION_ARENA) && dec.options.isNotEmpty()) {
+                            val arena = remember(dec) { vm.evaluateDecisionArena(dec) }
+                            LifeosCard(backgroundColor = c.surface2, testTag = "dec_arena_${dec.id}") {
+                                Eyebrow("DECISION ARENA SCENARIO MATRIX")
+                                arena.forEach { outcome ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text(outcome.optionTitle, style = MaterialTheme.typography.labelLarge, color = c.text)
+                                            StatusPill("${outcome.confidencePct}% conf · ${outcome.reversibility.substringBefore(" ")}", "info")
+                                        }
+                                        MutedText("Upside: ${outcome.bestCase}")
+                                        MutedText("Downside: ${outcome.worstCase}")
+                                        MutedText("Opportunity Cost: ${outcome.opportunityCost}")
+                                    }
+                                }
+                            }
                         }
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),

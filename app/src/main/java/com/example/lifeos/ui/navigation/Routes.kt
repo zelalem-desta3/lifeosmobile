@@ -48,6 +48,14 @@ sealed interface Route {
     @Serializable data object Achievements : Route
     @Serializable data object SystemHealth : Route
 
+    // LIFEOS X Experience & Engagement Screens
+    @Serializable data object PersonalUniverse : Route
+    @Serializable data object AiMissionControl : Route
+    @Serializable data object SkillTree : Route
+    @Serializable data object DiscoveryEngine : Route
+    @Serializable data object LifeTimeline : Route
+    @Serializable data object ResearchRadar : Route
+
     // Optional Self-Hosted Server Cloud Screens
     @Serializable data object Account : Route
     @Serializable data object Decisions : Route

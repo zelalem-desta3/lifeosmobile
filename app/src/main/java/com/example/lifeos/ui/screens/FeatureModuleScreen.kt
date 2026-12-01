@@ -90,6 +90,10 @@ fun FeatureModuleScreen(
     }
 
     val records by vm.observeFeatureRecords(spec.collection).collectAsStateWithLifecycle(initialValue = emptyList())
+    val featureFlags by vm.featureFlagsX.collectAsStateWithLifecycle()
+    val tasksState by vm.tasks.collectAsStateWithLifecycle()
+    val focusState by vm.focusSessions.collectAsStateWithLifecycle()
+    val reflectionsState by vm.dailyReflections.collectAsStateWithLifecycle()
     var showForm by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<String?>(null) }
     var status by remember(spec) { mutableStateOf(spec.statusLabels.firstOrNull() ?: "Active") }
@@ -182,16 +186,43 @@ fun FeatureModuleScreen(
                     )
                 }
                 FinanceIntelligenceSection(vm = vm, entries = records)
-            } else if (featureId == "wellbeing" && records.isNotEmpty()) {
-                WellbeingOverviewCard(
-                    records = records,
-                    onAskCoach = { eTxt, sTxt, slTxt ->
-                        scope.launch {
-                            vm.askCoach("Review my 7-day energy ($eTxt), stress ($sTxt), and sleep ($slTxt) alongside my open tasks and suggest a balanced recovery adjustment.")
-                            onNavigate(Route.Coach)
+            } else if (featureId == "wellbeing") {
+                if (records.isNotEmpty()) {
+                    WellbeingOverviewCard(
+                        records = records,
+                        onAskCoach = { eTxt, sTxt, slTxt ->
+                            scope.launch {
+                                vm.askCoach("Review my 7-day energy ($eTxt), stress ($sTxt), and sleep ($slTxt) alongside my open tasks and suggest a balanced recovery adjustment.")
+                                onNavigate(Route.Coach)
+                            }
+                        },
+                    )
+                }
+                if (featureFlags.isEnabled(com.example.lifeos.domain.LifeXFeatureFlag.ENERGY_RECOVERY)) {
+                    val recovery = remember(records, tasksState, focusState, reflectionsState) {
+                        vm.analyzeEnergyRecovery()
+                    }
+                    val recTone = when {
+                        recovery.overworkGuardActive -> "warn"
+                        recovery.recoveryReadinessPct >= 70 -> "accent"
+                        else -> "info"
+                    }
+                    LifeosCard(
+                        accentBorder = if (recovery.overworkGuardActive) c.warn else c.accentDim,
+                        stripeColor = if (recovery.overworkGuardActive) c.warn else c.accent,
+                        testTag = "energy_recovery_card",
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Eyebrow("ENERGY & RECOVERY INTELLIGENCE")
+                            StatusPill("Readiness ${recovery.recoveryReadinessPct}% · Risk ${recovery.burnoutRiskLabel}", recTone)
                         }
-                    },
-                )
+                        ProgressBar(fraction = recovery.recoveryReadinessPct / 100f)
+                        MutedText("Cognitive Load ${recovery.cognitiveLoadScore}% · Sleep Avg ${String.format("%.1f", recovery.sleepAvgHours)}h · Overwork Guard: ${if (recovery.overworkGuardActive) "Active (XP pacing capped)" else "Normal"}")
+                        recovery.recommendations.forEach { rec ->
+                            Text("• $rec", style = MaterialTheme.typography.bodySmall, color = c.text)
+                        }
+                    }
+                }
             }
 
             if (featureId == "knowledge") {

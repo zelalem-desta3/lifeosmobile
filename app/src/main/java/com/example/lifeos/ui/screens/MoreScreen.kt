@@ -62,6 +62,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.RocketLaunch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.lifeos.domain.FeatureFlagsConfig
+import com.example.lifeos.domain.LifeXFeatureFlag
 import com.example.lifeos.ui.components.EmptyState
 import com.example.lifeos.ui.components.FilterChipPill
 import com.example.lifeos.ui.components.LifeosCard
@@ -74,9 +80,11 @@ import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.components.TitleText
 import com.example.lifeos.ui.navigation.Route
 import com.example.lifeos.ui.theme.LocalLifeosColors
+import com.example.lifeos.ui.viewmodel.LifeosViewModel
 
 private enum class MoreCategory(val label: String, val tag: String) {
     ALL("All", "more_cat_all"),
+    LIFEX("LIFEOS X", "more_cat_lifex"),
     AI("Intelligence", "more_cat_ai"),
     CORE("Core OS", "more_cat_core"),
     MODULES("Modules", "more_cat_modules"),
@@ -90,26 +98,40 @@ private data class MoreNavItem(
     val route: Route,
     val tag: String,
     val category: MoreCategory,
+    val featureFlag: LifeXFeatureFlag? = null,
     val tintColor: @Composable () -> Color,
 )
 
 @Composable
-fun MoreScreen(onNavigate: (Route) -> Unit) {
+fun MoreScreen(
+    onNavigate: (Route) -> Unit,
+    vm: LifeosViewModel? = null,
+) {
     val c = LocalLifeosColors.current
+    val flagsState = vm?.featureFlagsX?.collectAsStateWithLifecycle()?.value ?: FeatureFlagsConfig()
     var query by remember { mutableStateOf("") }
     var selectedCat by remember { mutableStateOf(MoreCategory.ALL) }
 
     val allItems = remember {
         listOf(
+            // LIFEOS X Experience & Engagement
+            MoreNavItem("Personal Universe", "Interactive 6-world cosmic map & causal life links", Icons.Outlined.Public, Route.PersonalUniverse, "more_universe", MoreCategory.LIFEX, LifeXFeatureFlag.PERSONAL_UNIVERSE) { Color(0xFF38BDF8) },
+            MoreNavItem("AI Mission Control", "Live JARVIS-style agent HUD, tool telemetry & approvals", Icons.Outlined.RocketLaunch, Route.AiMissionControl, "more_mission_control", MoreCategory.LIFEX, LifeXFeatureFlag.AI_MISSION_CONTROL) { Color(0xFF3EE6A0) },
+            MoreNavItem("Skill Tree & Mastery Lab", "Interactive lessons, hands-on labs & graded mastery quizzes", Icons.Outlined.School, Route.SkillTree, "more_skill_tree", MoreCategory.LIFEX, LifeXFeatureFlag.SKILL_TREE) { Color(0xFF5EEAD4) },
+            MoreNavItem("Life RPG, Missions & Museum", "Levels, domain orbs, daily missions & curated honors", Icons.Outlined.EmojiEvents, Route.Achievements, "more_life_rpg", MoreCategory.LIFEX, LifeXFeatureFlag.LIFE_RPG) { Color(0xFFA78BFA) },
+            MoreNavItem("Discovery Engine", "Hidden thematic links across notes, goals & books", Icons.Outlined.AutoAwesome, Route.DiscoveryEngine, "more_discovery", MoreCategory.LIFEX, LifeXFeatureFlag.DISCOVERY_ENGINE) { c.accent },
+            MoreNavItem("Life Timeline & Replay", "Replay completed goals, skills, tasks & finance by horizon", Icons.Outlined.Timeline, Route.LifeTimeline, "more_timeline", MoreCategory.LIFEX, LifeXFeatureFlag.LIFE_TIMELINE) { c.info },
+            MoreNavItem("Personal Research Radar", "Track research subjects, findings & project digests", Icons.Outlined.Radar, Route.ResearchRadar, "more_research_radar", MoreCategory.LIFEX, LifeXFeatureFlag.RESEARCH_RADAR) { c.warn },
+
             // Intelligence / 9.0
             MoreNavItem("Voice Intelligence", "Speak commands, focus timer, journaling & spoken briefings", Icons.Outlined.Mic, Route.VoiceAssistant, "more_voice", MoreCategory.AI) { c.accent },
             MoreNavItem("Multi-Agent Council", "Unified orchestration across 8 specialized intelligence agents", Icons.Outlined.Hub, Route.AgentOrchestrator, "more_agents", MoreCategory.AI) { c.info },
             MoreNavItem("Predictive Intelligence", "8 statistical risk & completion probability models", Icons.Outlined.TrendingUp, Route.Predictions, "more_predictions", MoreCategory.AI) { c.warn },
             MoreNavItem("Personal Knowledge Graph", "Explore 11 record types, visual links & semantic discovery", Icons.Outlined.AccountTree, Route.KnowledgeGraph, "more_knowledge_graph", MoreCategory.AI) { c.accent },
-            MoreNavItem("Automation Studio", "Trigger-condition-action workflows with retry & loop safety", Icons.Outlined.Bolt, Route.AutomationStudio, "more_automation", MoreCategory.AI) { c.warn },
+            MoreNavItem("Automation Studio", "Trigger-condition-action workflows, marketplace & safety", Icons.Outlined.Bolt, Route.AutomationStudio, "more_automation", MoreCategory.AI) { c.warn },
             MoreNavItem("Personal Digital Twin", "Simulate 7 future domains safely without modifying records", Icons.Outlined.AutoFixHigh, Route.DigitalTwin, "more_digital_twin", MoreCategory.AI) { c.info },
             MoreNavItem("Career & Learning", "Objectives, skill gaps, roadmaps, certs, portfolio & jobs", Icons.Outlined.WorkOutline, Route.CareerLearning, "more_career_learning", MoreCategory.AI) { c.accent },
-            MoreNavItem("Device Integrations", "Calendar, Speech, TTS, Usage Stats, BT Audio & Location", Icons.Outlined.Devices, Route.DeviceIntegrations, "more_devices", MoreCategory.AI) { c.info },
+            MoreNavItem("Device Integrations", "OS Widget, Quick Settings Tile, Speech, TTS & Location", Icons.Outlined.Devices, Route.DeviceIntegrations, "more_devices", MoreCategory.AI) { c.info },
             MoreNavItem("Achievements & XP", "Sustainable XP, levels, personal records & challenges", Icons.Outlined.EmojiEvents, Route.Achievements, "more_achievements", MoreCategory.AI) { c.warn },
             MoreNavItem("System Health & Diagnostics", "11 health checks, crash monitor, recovery & redacted export", Icons.Outlined.HealthAndSafety, Route.SystemHealth, "more_system_health", MoreCategory.AI) { c.accent },
 
@@ -221,6 +243,7 @@ fun MoreScreen(onNavigate: (Route) -> Unit) {
             )
         } else {
             val sections = listOf(
+                MoreCategory.LIFEX to "LIFEOS X Experience & Mastery",
                 MoreCategory.AI to "Autonomous Intelligence",
                 MoreCategory.CORE to "Core Operating Systems",
                 MoreCategory.MODULES to "LifeOS Modules",
@@ -243,20 +266,24 @@ fun MoreScreen(onNavigate: (Route) -> Unit) {
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
                                         pair.forEach { item ->
-                                            MoreRowCard(item, onNavigate, modifier = Modifier.weight(1f))
+                                            val disabled = item.featureFlag?.let { !flagsState.isEnabled(it) } == true
+                                            MoreRowCard(item, disabled, onNavigate, modifier = Modifier.weight(1f))
                                         }
                                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                                     }
                                 }
                             } else {
-                                items.forEach { item -> MoreRowCard(item, onNavigate) }
+                                items.forEach { item ->
+                                    val disabled = item.featureFlag?.let { !flagsState.isEnabled(it) } == true
+                                    MoreRowCard(item, disabled, onNavigate)
+                                }
                             }
                         }
                     }
 
                     if (selectedCat == MoreCategory.ALL || q.isEmpty() || settingsItem.title.lowercase().contains(q) || settingsItem.subtitle.lowercase().contains(q)) {
                         SectionHeader(title = "System & Preferences")
-                        MoreRowCard(settingsItem, onNavigate)
+                        MoreRowCard(settingsItem, false, onNavigate)
                     }
                 }
             }
@@ -268,6 +295,7 @@ fun MoreScreen(onNavigate: (Route) -> Unit) {
 @Composable
 private fun MoreRowCard(
     item: MoreNavItem,
+    isFlagDisabled: Boolean,
     onNavigate: (Route) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -302,7 +330,9 @@ private fun MoreRowCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (item.category == MoreCategory.CLOUD) {
+                    if (isFlagDisabled) {
+                        StatusPill("Disabled", tone = "warn")
+                    } else if (item.category == MoreCategory.CLOUD) {
                         StatusPill("Server", tone = "info")
                     }
                 }

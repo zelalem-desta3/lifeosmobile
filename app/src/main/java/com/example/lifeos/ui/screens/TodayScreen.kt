@@ -21,12 +21,18 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
@@ -54,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lifeos.R
 import com.example.lifeos.domain.DailyReflection
+import com.example.lifeos.domain.LifeXFeatureFlag
 import com.example.lifeos.domain.TodayWidgetId
 import com.example.lifeos.domain.computeDailyVictoryScore
 import com.example.lifeos.domain.dateKeyFromMillis
@@ -104,6 +111,7 @@ fun TodayScreen(
     val reminders by vm.reminders.collectAsStateWithLifecycle()
     val aiProposals by vm.aiProposals.collectAsStateWithLifecycle()
     val todayLayout by vm.todayLayout.collectAsStateWithLifecycle()
+    val featureFlags by vm.featureFlagsX.collectAsStateWithLifecycle()
     val timerState by FocusTimerManager.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { FocusTimerManager.syncFromDisk(context) }
@@ -152,6 +160,9 @@ fun TodayScreen(
         vm.computeIntelligenceReport(now)
     }
     val nextTask = remember(tasks) { nextBestAction(tasks) }
+    LaunchedEffect(tasksDoneToday, loggedTodayIds.size, nextTask?.id) {
+        vm.syncHomeWidgetSnapshot()
+    }
     var quickTaskTitle by remember { mutableStateOf("") }
     var showCustomize by remember { mutableStateOf(false) }
 
@@ -658,6 +669,42 @@ fun TodayScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SecondaryBtn("Command", onClick = { onNavigate(Route.CommandCenter) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.Explore, testTag = "today_shortcut_command")
                         SecondaryBtn("Library", onClick = { onNavigate(Route.LibraryList) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.MenuBook, testTag = "today_shortcut_library")
+                    }
+                    val showUniverse = featureFlags.isEnabled(LifeXFeatureFlag.PERSONAL_UNIVERSE)
+                    val showMissionControl = featureFlags.isEnabled(LifeXFeatureFlag.AI_MISSION_CONTROL)
+                    val showSkillTree = featureFlags.isEnabled(LifeXFeatureFlag.SKILL_TREE)
+                    val showRpg = featureFlags.isEnabled(LifeXFeatureFlag.LIFE_RPG)
+                    val showTimeline = featureFlags.isEnabled(LifeXFeatureFlag.LIFE_TIMELINE)
+                    val showDiscovery = featureFlags.isEnabled(LifeXFeatureFlag.DISCOVERY_ENGINE)
+                    if (showUniverse || showMissionControl) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (showUniverse) {
+                                SecondaryBtn("Universe", onClick = { onNavigate(Route.PersonalUniverse) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.Public, testTag = "today_shortcut_universe")
+                            }
+                            if (showMissionControl) {
+                                SecondaryBtn("AI HUD", onClick = { onNavigate(Route.AiMissionControl) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.Terminal, testTag = "today_shortcut_mc")
+                            }
+                        }
+                    }
+                    if (showSkillTree || showRpg) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (showSkillTree) {
+                                SecondaryBtn("Skill Tree", onClick = { onNavigate(Route.SkillTree) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.School, testTag = "today_shortcut_skill_tree")
+                            }
+                            if (showRpg) {
+                                SecondaryBtn("Life RPG", onClick = { onNavigate(Route.Achievements) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.EmojiEvents, testTag = "today_shortcut_rpg")
+                            }
+                        }
+                    }
+                    if (showTimeline || showDiscovery) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (showTimeline) {
+                                SecondaryBtn("Timeline", onClick = { onNavigate(Route.LifeTimeline) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.History, testTag = "today_shortcut_timeline")
+                            }
+                            if (showDiscovery) {
+                                SecondaryBtn("Discovery", onClick = { onNavigate(Route.DiscoveryEngine) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.Hub, testTag = "today_shortcut_discovery")
+                            }
+                        }
                     }
                 }
             }

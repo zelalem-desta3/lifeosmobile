@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_universe"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_universe_short"
+        android:shortcutLongLabel="@string/shortcut_universe_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.example.lifeos"
+            android:targetClass="com.example.lifeos.MainActivity">
+            <extra android:name="nav_target" android:value="universe" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_mission_control"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_mission_short"
+        android:shortcutLongLabel="@string/shortcut_mission_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.example.lifeos"
+            android:targetClass="com.example.lifeos.MainActivity">
+            <extra android:name="nav_target" android:value="mission_control" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_focus_room"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_focus_short"
+        android:shortcutLongLabel="@string/shortcut_focus_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.example.lifeos"
+            android:targetClass="com.example.lifeos.MainActivity">
+            <extra android:name="nav_target" android:value="focus_room" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_voice"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_voice_short"
+        android:shortcutLongLabel="@string/shortcut_voice_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.example.lifeos"
+            android:targetClass="com.example.lifeos.MainActivity">
+            <extra android:name="nav_target" android:value="voice" />
+        </intent>
+    </shortcut>
+</shortcuts>

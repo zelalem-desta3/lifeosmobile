@@ -1,5 +1,15 @@
 <resources>
-    <string name="app_name">LifeOS</string>
+    <string name="app_name">lifeos</string>
     <string name="reminder_channel_name">LifeOS Reminders</string>
     <string name="reminder_channel_desc">Goal check-in and focus reminders scheduled in LifeOS.</string>
+    <string name="widget_mission_desc">Shows today\'s operating score, priority mission, and quick Focus Room &amp; Universe launch.</string>
+    <string name="qs_focus_tile_label">lifeos Focus</string>
+    <string name="shortcut_universe_short">Universe</string>
+    <string name="shortcut_universe_long">Personal Universe</string>
+    <string name="shortcut_mission_short">Mission HUD</string>
+    <string name="shortcut_mission_long">AI Mission Control</string>
+    <string name="shortcut_focus_short">Focus Room</string>
+    <string name="shortcut_focus_long">Immersive Focus Room</string>
+    <string name="shortcut_voice_short">Voice</string>
+    <string name="shortcut_voice_long">Voice Command</string>
 </resources>

@@ -66,6 +66,9 @@ internal fun FinanceIntelligenceSection(
     val savings by vm.financeSavings.collectAsStateWithLifecycle()
     val debts by vm.financeDebts.collectAsStateWithLifecycle()
     val recurring by vm.financeRecurring.collectAsStateWithLifecycle()
+    val wealthMissions by vm.wealthMissions.collectAsStateWithLifecycle()
+    val featureFlags by vm.featureFlagsX.collectAsStateWithLifecycle()
+    var showWealthDialog by remember { mutableStateOf(false) }
 
     val report = remember(entries, budgets, savings, debts, recurring) {
         vm.computeFinancialIntelligence()
@@ -232,6 +235,82 @@ internal fun FinanceIntelligenceSection(
                 }
             }
         }
+    }
+
+    if (featureFlags.isEnabled(com.example.lifeos.domain.LifeXFeatureFlag.WEALTH_BUILDER)) {
+        LifeosCard(accentBorder = c.accentDim, stripeColor = c.accent, testTag = "wealth_builder_card") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Eyebrow("WEALTH BUILDER MISSIONS (${wealthMissions.size})")
+                QuietBtn("+ Mission", onClick = { showWealthDialog = true }, testTag = "wealth_add_btn")
+            }
+            if (wealthMissions.isEmpty()) {
+                MutedText("Turn financial targets (Savings, Debt Payoff, Emergency Runway, Investing) into visual milestone missions.")
+            } else {
+                wealthMissions.forEach { m ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("${m.title} (${m.kind})", style = MaterialTheme.typography.titleSmall, color = c.text)
+                                val eta = m.monthsToTarget?.let { if (it == 0) "Target reached!" else "Est. $it mo" } ?: "Set monthly plan"
+                                MutedText("${m.currentAmount.roundToInt()} / ${m.targetAmount.roundToInt()} · $eta")
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                QuietBtn("+100", onClick = { scope.launch { vm.contributeWealthMission(m, 100.0) } }, testTag = "wealth_contrib_${m.id}")
+                                IconButton(onClick = { scope.launch { vm.deleteWealthMission(m.id) } }) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete mission", tint = c.muted)
+                                }
+                            }
+                        }
+                        ProgressBar(fraction = m.progressFraction)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showWealthDialog) {
+        var mTitle by remember { mutableStateOf("") }
+        var mKind by remember { mutableStateOf("SAVINGS") }
+        var mTarget by remember { mutableStateOf("2000") }
+        var mCurrent by remember { mutableStateOf("200") }
+        var mMonthly by remember { mutableStateOf("250") }
+        AlertDialog(
+            onDismissRequest = { showWealthDialog = false },
+            containerColor = c.surface,
+            title = { Text("New Wealth Mission", color = c.text) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("SAVINGS", "DEBT", "RUNWAY", "INVEST").forEach { k ->
+                            FilterChipPill(k, mKind == k, { mKind = k })
+                        }
+                    }
+                    LifeosTextField(mTitle, { mTitle = it }, "Mission title *", testTag = "wealth_dlg_title")
+                    LifeosTextField(mTarget, { mTarget = it }, "Target amount *", keyboardType = KeyboardType.Decimal, testTag = "wealth_dlg_target")
+                    LifeosTextField(mCurrent, { mCurrent = it }, "Current amount", keyboardType = KeyboardType.Decimal, testTag = "wealth_dlg_current")
+                    LifeosTextField(mMonthly, { mMonthly = it }, "Monthly contribution", keyboardType = KeyboardType.Decimal, testTag = "wealth_dlg_monthly")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = mTitle.isNotBlank() && (mTarget.toDoubleOrNull() ?: 0.0) > 0.0,
+                    onClick = {
+                        scope.launch {
+                            vm.saveWealthMission(
+                                title = mTitle,
+                                kind = mKind,
+                                targetAmount = mTarget.toDoubleOrNull() ?: 1000.0,
+                                currentAmount = mCurrent.toDoubleOrNull() ?: 0.0,
+                                monthlyContribution = mMonthly.toDoubleOrNull() ?: 0.0,
+                            )
+                            showWealthDialog = false
+                        }
+                    },
+                    modifier = Modifier.testTag("wealth_dlg_save"),
+                ) { Text("Save", color = c.accent) }
+            },
+            dismissButton = { TextButton(onClick = { showWealthDialog = false }) { Text("Cancel", color = c.muted) } },
+        )
     }
 
     addDialog?.let { kind ->

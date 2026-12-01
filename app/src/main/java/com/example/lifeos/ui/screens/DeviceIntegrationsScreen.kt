@@ -1,5 +1,9 @@
 package com.example.lifeos.ui.screens
 
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.graphics.drawable.Icon as AndroidIcon
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +19,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -27,10 +32,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.lifeos.R
 import com.example.lifeos.domain.LocationReminderRule
+import com.example.lifeos.os.LifeosQuickSettingsTileService
 import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
@@ -54,6 +62,7 @@ fun DeviceIntegrationsScreen(
     onBack: () -> Unit,
 ) {
     val c = LocalLifeosColors.current
+    val context = LocalContext.current
     val snapshot by vm.deviceSnapshot.collectAsStateWithLifecycle()
     val locationRules by vm.locationReminderRules.collectAsStateWithLifecycle()
     val devicePrefs by vm.deviceIntegrationPrefs.collectAsStateWithLifecycle()
@@ -96,6 +105,48 @@ fun DeviceIntegrationsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.text,
                 )
+            }
+
+            LifeosCard(accentBorder = c.info, stripeColor = c.info, testTag = "device_os_capabilities_card") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ModuleIconBadge(icon = Icons.Outlined.Widgets, tint = c.info, containerColor = c.info.copy(alpha = 0.14f))
+                    Column(Modifier.weight(1f)) {
+                        Eyebrow("ANDROID OS INTEGRATIONS (ZERO PLAY SERVICES)")
+                        Text("Home Widget, Quick Settings Tile & App Shortcuts", style = MaterialTheme.typography.titleSmall, color = c.text)
+                    }
+                }
+                MutedText("Pin the lifeos Mission Widget to your launcher, long-press the app icon for 4 instant shortcuts, or add the 'lifeos Focus' Quick Settings tile.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryBtn(
+                        label = "Refresh Home Widget",
+                        onClick = {
+                            vm.syncHomeWidgetSnapshot()
+                            vm.showMessage("Synced today's score & mission to Home Widget.")
+                        },
+                        testTag = "device_sync_widget_btn",
+                    )
+                    SecondaryBtn(
+                        label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "Pin Quick Tile" else "QS Tile Info",
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                runCatching {
+                                    val sbm = context.getSystemService(StatusBarManager::class.java)
+                                    sbm?.requestAddTileService(
+                                        ComponentName(context, LifeosQuickSettingsTileService::class.java),
+                                        "lifeos Focus",
+                                        AndroidIcon.createWithResource(context, R.drawable.ic_launcher_foreground),
+                                        context.mainExecutor,
+                                    ) { code ->
+                                        vm.showMessage(if (code == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) "lifeos Focus tile added!" else "Swipe notification shade -> Edit tiles -> drag 'lifeos Focus'.")
+                                    }
+                                }.onFailure { vm.showMessage("Open Quick Settings -> Edit -> add 'lifeos Focus'.") }
+                            } else {
+                                vm.showMessage("Swipe down twice -> Edit Quick Settings -> drag 'lifeos Focus' tile into your shade.")
+                            }
+                        },
+                        testTag = "device_pin_qs_tile_btn",
+                    )
+                }
             }
 
             snapshot.statuses.forEach { st ->

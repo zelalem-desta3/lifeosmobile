@@ -151,6 +151,33 @@ import com.example.lifeos.domain.TwinScenarioPack
 import com.example.lifeos.domain.ai.OutcomeLearningSummary
 import com.example.lifeos.domain.ai.ReasoningTrace
 import com.example.lifeos.domain.finance.FinanceHealthReport
+import com.example.lifeos.domain.AutomationTemplateItem
+import com.example.lifeos.domain.DailyMission
+import com.example.lifeos.domain.DecisionArenaOutcome
+import com.example.lifeos.domain.DiscoveryConnection
+import com.example.lifeos.domain.EnergyRecoveryReport
+import com.example.lifeos.domain.FeatureFlagsConfig
+import com.example.lifeos.domain.FocusRoomConfig
+import com.example.lifeos.domain.LifeRpgProfile
+import com.example.lifeos.domain.LifeTimelineEvent
+import com.example.lifeos.domain.LifeXFeatureFlag
+import com.example.lifeos.domain.MissionClaimRecord
+import com.example.lifeos.domain.PersonalUniverseSnapshot
+import com.example.lifeos.domain.ResearchDiscovery
+import com.example.lifeos.domain.ResearchTopic
+import com.example.lifeos.domain.RollbackCheckpoint
+import com.example.lifeos.domain.SkillAssessmentOutcome
+import com.example.lifeos.domain.SkillNodeProgress
+import com.example.lifeos.domain.SkillTreeNode
+import com.example.lifeos.domain.TimelineHorizon
+import com.example.lifeos.domain.WealthMissionItem
+import com.example.lifeos.domain.lifex.DiscoveryAndTimelineEngine
+import com.example.lifeos.domain.lifex.LifeRpgAndRecoveryEngine
+import com.example.lifeos.domain.lifex.PersonalUniverseEngine
+import com.example.lifeos.domain.lifex.PortableImportBundle
+import com.example.lifeos.domain.lifex.WealthAndDecisionArenaEngine
+import com.example.lifeos.domain.rankOpenTasks
+import com.example.lifeos.os.LifeosMissionWidgetProvider
 import com.example.lifeos.ui.theme.AccentTheme
 import com.example.lifeos.ui.theme.ThemeMode
 import com.example.lifeos.voice.AndroidVoiceEngine
@@ -346,6 +373,33 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DeviceIntegrationPrefs())
 
     val executionOutcomes: StateFlow<List<ExecutionOutcomeEntity>> = repo.observeExecutionOutcomes(120)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val featureFlagsX: StateFlow<FeatureFlagsConfig> = store.observeMeta(LifeosXDelegate.FEATURE_FLAGS_META).map { raw ->
+        raw?.let { runCatching { json.decodeFromString<FeatureFlagsConfig>(it) }.getOrNull() } ?: FeatureFlagsConfig()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FeatureFlagsConfig())
+
+    val rollbackCheckpoints: StateFlow<List<RollbackCheckpoint>> = store.observeList<RollbackCheckpoint>("rollback_checkpoints")
+        .map { it.sortedByDescending { cp -> cp.createdAt } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val skillNodeProgress: StateFlow<List<SkillNodeProgress>> = store.observeList<SkillNodeProgress>("skill_tree_progress")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val missionClaims: StateFlow<List<MissionClaimRecord>> = store.observeList<MissionClaimRecord>("mission_claims")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val focusRoomConfig: StateFlow<FocusRoomConfig> = store.observeMeta(LifeosXDelegate.FOCUS_ROOM_META).map { raw ->
+        raw?.let { runCatching { json.decodeFromString<FocusRoomConfig>(it) }.getOrNull() } ?: FocusRoomConfig()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FocusRoomConfig())
+
+    val researchTopics: StateFlow<List<ResearchTopic>> = store.observeList<ResearchTopic>("research_topics")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val researchDiscoveries: StateFlow<List<ResearchDiscovery>> = store.observeList<ResearchDiscovery>("research_discoveries")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val wealthMissions: StateFlow<List<WealthMissionItem>> = store.observeList<WealthMissionItem>("wealth_missions")
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val financeBudgets: StateFlow<List<FeatureRecord>> = store.observeList<FeatureRecord>("finance_budgets").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -606,7 +660,38 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
             evaluateAndTriggerCelebration(CelebrationCategory.TASK_COMPLETED, task.id, "Task Completed!", task.title)
         }
         runCatching {
-            val linkedGoal = task.goalId?.let { gid -> goals.value.firstOrNull { it.id == gid } }
+            val allTasksSnapshot = store.list<TaskItem>("tasks")
+            task.milestoneId?.takeIf { it.isNotBlank() }?.let { msId ->
+                val msTasks = allTasksSnapshot.filter { it.milestoneId == msId }
+                if (msTasks.isNotEmpty() && msTasks.all { it.status == "completed" }) {
+                    store.get<Milestone>(msId)?.takeIf { !it.completed }?.let { ms ->
+                        store.put("milestones", ms.id, ms.copy(completed = true, completedAt = now), ms.createdAt)
+                    }
+                }
+            }
+            val linkedGoal = task.goalId?.let { gid -> store.get<Goal>(gid) }
+            if (linkedGoal != null) {
+                val goalTasks = allTasksSnapshot.filter { it.goalId == linkedGoal.id }
+                val doneForGoal = goalTasks.count { it.status == "completed" }
+                val totalForGoal = goalTasks.size.coerceAtLeast(1)
+                val out = linkedGoal.outcome
+                if (out != null && out.targetValue != null && out.targetValue > 0.0) {
+                    val unitLower = out.unit?.lowercase().orEmpty()
+                    val updatedCurrent = when {
+                        unitLower in setOf("tasks", "steps", "milestones", "modules") ->
+                            doneForGoal.toDouble().coerceAtMost(out.targetValue)
+                        else -> {
+                            val pctValue = (doneForGoal.toDouble() / totalForGoal) * out.targetValue
+                            maxOf(out.currentValue ?: 0.0, pctValue).coerceAtMost(out.targetValue)
+                        }
+                    }
+                    if (updatedCurrent != out.currentValue) {
+                        store.put("goals", linkedGoal.id, linkedGoal.copy(outcome = out.copy(currentValue = updatedCurrent)), linkedGoal.createdAt)
+                    }
+                }
+                val ev = Evidence(UUID.randomUUID().toString(), goalId = linkedGoal.id, note = "Completed linked task: ${task.title}")
+                store.put("evidence", ev.id, ev)
+            }
             automationUseCase.processTriggerEvent(
                 AutomationTriggerEvent(
                     eventId = "task_${task.id}_done",
@@ -624,6 +709,7 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
                 actionTitle = task.title,
                 actualOutcome = "COMPLETED",
             )
+            syncHomeWidgetSnapshot()
         }
         syncAchievementsNow()
     }
@@ -1361,4 +1447,202 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
             activeGoalsCount = goals.value.count { it.status == "active" },
             openTasksCount = tasks.value.count { it.status == "not_started" || it.status == "in_progress" },
         )
+
+    // ===================== LIFEOS X EXPERIENCE, ENGAGEMENT & SAFE EVOLUTION =====================
+
+    fun isFeatureEnabled(flag: LifeXFeatureFlag): Boolean = featureFlagsX.value.isEnabled(flag)
+
+    suspend fun toggleFeatureFlag(flag: LifeXFeatureFlag, enabled: Boolean) {
+        val next = xDelegate.toggleFeatureFlag(featureFlagsX.value, flag, enabled)
+        showMessage("${flag.title} ${if (enabled) "enabled" else "safely disabled"} (checkpoint saved).")
+        if (next.disabledFlags.isEmpty()) syncHomeWidgetSnapshot()
+    }
+
+    suspend fun saveRollbackCheckpoint(label: String) {
+        xDelegate.saveRollbackCheckpoint(label.ifBlank { "Manual Checkpoint" }, featureFlagsX.value)
+        showMessage("Rollback checkpoint saved.")
+    }
+
+    suspend fun restoreLatestRollbackCheckpoint(): RollbackCheckpoint? {
+        val cp = xDelegate.restoreLatestRollbackCheckpoint()
+        showMessage(if (cp != null) "Rolled back configuration to '${cp.label}'." else "No rollback checkpoint found.")
+        return cp
+    }
+
+    fun buildPersonalUniverse(nowMillis: Long = System.currentTimeMillis()): PersonalUniverseSnapshot =
+        PersonalUniverseEngine.buildUniverse(
+            goals = goals.value,
+            tasks = tasks.value,
+            habits = habits.value,
+            habitLogs = habitLogs.value,
+            focusSessions = focusSessions.value,
+            financeEntries = financeEntries.value,
+            wealthMissions = wealthMissions.value,
+            wellbeingEntries = wellbeingEntries.value,
+            skills = skillsInventory.value,
+            skillProgress = skillNodeProgress.value,
+            roadmaps = learningRoadmaps.value,
+            careerObjectives = careerObjectives.value,
+            decisions = decisions.value,
+            knowledgeNotes = knowledgeNotes.value,
+            researchTopics = researchTopics.value,
+            bookProgressCount = bookProgressList.value.size,
+            nowMillis = nowMillis,
+        )
+
+    fun analyzeEnergyRecovery(nowMillis: Long = System.currentTimeMillis()): EnergyRecoveryReport =
+        LifeRpgAndRecoveryEngine.analyzeEnergyRecovery(
+            tasks = tasks.value,
+            focusSessions = focusSessions.value,
+            wellbeingEntries = wellbeingEntries.value,
+            reflections = dailyReflections.value,
+            nowMillis = nowMillis,
+        )
+
+    fun computeLifeRpgProfile(nowMillis: Long = System.currentTimeMillis()): LifeRpgProfile =
+        LifeRpgAndRecoveryEngine.buildLifeRpgProfile(
+            goals = goals.value,
+            milestones = milestones.value,
+            tasks = tasks.value,
+            habits = habits.value,
+            habitLogs = habitLogs.value,
+            focusSessions = focusSessions.value,
+            financeEntries = financeEntries.value,
+            wealthMissions = wealthMissions.value,
+            skillProgress = skillNodeProgress.value,
+            missionClaims = missionClaims.value,
+            wellbeingEntries = wellbeingEntries.value,
+            reflections = dailyReflections.value,
+            nowMillis = nowMillis,
+        )
+
+    suspend fun claimDailyMission(mission: DailyMission) {
+        if (xDelegate.claimDailyMission(mission)) {
+            showMessage("Mission claimed: +${mission.xpReward} XP")
+            syncAchievementsNow()
+        }
+    }
+
+    suspend fun submitSkillAssessment(
+        node: SkillTreeNode,
+        selectedAnswers: Map<String, Int>,
+        labSubmission: String,
+    ): SkillAssessmentOutcome {
+        val outcome = xDelegate.submitSkillAssessment(
+            node = node,
+            selectedAnswers = selectedAnswers,
+            labSubmission = labSubmission,
+            existingProgress = skillNodeProgress.value,
+            existingSkills = skillsInventory.value,
+            existingRoadmaps = learningRoadmaps.value,
+        )
+        showMessage(outcome.summary)
+        if (outcome.passedNow) syncAchievementsNow()
+        return outcome
+    }
+
+    fun discoverCrossRecordInsights(): List<DiscoveryConnection> =
+        DiscoveryAndTimelineEngine.discoverRelationships(
+            goals = goals.value,
+            tasks = tasks.value,
+            notes = knowledgeNotes.value,
+            decisions = decisions.value,
+            researchTopics = researchTopics.value,
+            researchDiscoveries = researchDiscoveries.value,
+            books = books,
+            existingEdges = knowledgeEdges.value,
+        )
+
+    fun buildLifeTimeline(horizon: TimelineHorizon, nowMillis: Long = System.currentTimeMillis()): List<LifeTimelineEvent> =
+        DiscoveryAndTimelineEngine.buildTimeline(
+            horizon = horizon,
+            goals = goals.value,
+            milestones = milestones.value,
+            tasks = tasks.value,
+            habits = habits.value,
+            habitLogs = habitLogs.value,
+            focusSessions = focusSessions.value,
+            financeEntries = financeEntries.value,
+            decisions = decisions.value,
+            skillProgress = skillNodeProgress.value,
+            achievements = unlockedAchievements.value,
+            nowMillis = nowMillis,
+        )
+
+    fun evaluateDecisionArena(decision: DecisionRecord): List<DecisionArenaOutcome> =
+        WealthAndDecisionArenaEngine.evaluateDecisionArena(decision)
+
+    suspend fun saveFocusRoomConfig(config: FocusRoomConfig) {
+        xDelegate.saveFocusRoomConfig(config)
+    }
+
+    suspend fun saveResearchTopic(topic: String, domain: String, linkedGoalId: String?, priority: String = "medium"): String {
+        val item = ResearchTopic(
+            id = UUID.randomUUID().toString(),
+            topic = topic.trim(),
+            domain = domain.trim().ifBlank { "General" },
+            linkedGoalId = linkedGoalId?.takeIf { it.isNotBlank() },
+            priority = priority,
+        )
+        xDelegate.saveResearchTopic(item)
+        return item.id
+    }
+
+    suspend fun deleteResearchTopic(id: String) = xDelegate.deleteResearchTopic(id)
+
+    suspend fun addResearchDiscovery(topicId: String, title: String, keyTakeaway: String, sourceNote: String = "") {
+        val disc = ResearchDiscovery(
+            id = UUID.randomUUID().toString(),
+            topicId = topicId,
+            title = title.trim(),
+            sourceNote = sourceNote.trim(),
+            keyTakeaway = keyTakeaway.trim(),
+        )
+        xDelegate.saveResearchDiscovery(disc, researchTopics.value)
+        showMessage("Saved research finding '${disc.title}'.")
+    }
+
+    suspend fun saveWealthMission(title: String, kind: String, targetAmount: Double, currentAmount: Double, monthlyContribution: Double) {
+        val m = WealthMissionItem(
+            id = UUID.randomUUID().toString(),
+            title = title.trim(),
+            kind = kind,
+            targetAmount = targetAmount.coerceAtLeast(1.0),
+            currentAmount = currentAmount.coerceAtLeast(0.0),
+            monthlyContribution = monthlyContribution.coerceAtLeast(0.0),
+        )
+        xDelegate.saveWealthMission(m)
+        showMessage("Wealth mission '${m.title}' saved.")
+    }
+
+    suspend fun contributeWealthMission(mission: WealthMissionItem, addAmount: Double) {
+        val updated = mission.copy(currentAmount = (mission.currentAmount + addAmount).coerceAtLeast(0.0))
+        xDelegate.saveWealthMission(updated)
+    }
+
+    suspend fun deleteWealthMission(id: String) = xDelegate.deleteWealthMission(id)
+
+    suspend fun installMarketplaceWorkflow(template: AutomationTemplateItem): String {
+        val id = xDelegate.installMarketplaceWorkflow(template)
+        showMessage("Installed automation '${template.title}'.")
+        return id
+    }
+
+    suspend fun importPortableFile(rawContent: String, fileNameHint: String): Result<PortableImportBundle> {
+        xDelegate.saveRollbackCheckpoint("Before importing $fileNameHint", featureFlagsX.value)
+        val res = xDelegate.importPortableData(rawContent, fileNameHint)
+        res.onSuccess { showMessage(it.summary) }
+            .onFailure { showMessage(it.message ?: "Import failed safely.") }
+        return res
+    }
+
+    fun syncHomeWidgetSnapshot() {
+        val topTask = rankOpenTasks(tasks.value).firstOrNull()?.title ?: "All caught up — set today's top mission"
+        val today = todayDateKey()
+        val doneToday = tasks.value.count { it.status == "completed" && it.completedAt != null && dateKeyFromMillis(it.completedAt) == today }
+        val activeHabits = habits.value.count { it.active && !isHabitDelayed(it, today) }
+        val doneHabits = habitLogs.value.count { it.dateKey == today }
+        val score = computeDailyVictoryScore(doneToday, doneHabits, activeHabits, 0, 0).scorePercent
+        LifeosMissionWidgetProvider.syncSnapshot(getApplication(), score, topTask)
+    }
 }

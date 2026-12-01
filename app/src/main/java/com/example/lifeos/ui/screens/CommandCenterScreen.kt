@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lifeos.domain.AnalyticsTimeframe
 import com.example.lifeos.domain.CommandCenterWidgetId
+import com.example.lifeos.domain.LifeXFeatureFlag
 import com.example.lifeos.domain.computeAnalyticsDashboard
 import com.example.lifeos.domain.isHabitDueOnDate
 import com.example.lifeos.domain.isOverdue
@@ -113,6 +114,7 @@ fun CommandCenterScreen(
     val timerState by FocusTimerManager.state.collectAsStateWithLifecycle()
 
     val layoutConfig by vm.commandCenterLayout.collectAsStateWithLifecycle()
+    val featureFlags by vm.featureFlagsX.collectAsStateWithLifecycle()
     val workflows by vm.automationWorkflows.collectAsStateWithLifecycle()
     val emergencyKilled by vm.automationEmergencyDisabled.collectAsStateWithLifecycle()
     val autonomyState by vm.autonomyState.collectAsStateWithLifecycle()
@@ -271,6 +273,27 @@ fun CommandCenterScreen(
                                 QuietBtn("Sound Center", icon = Icons.Outlined.NotificationsActive, onClick = { onNavigate(Route.NotificationCenter) }, testTag = "cc_sound_center_btn")
                                 QuietBtn("Insights", onClick = { onNavigate(Route.Insights) }, testTag = "cc_insights_btn")
                                 QuietBtn("Workspaces", onClick = { onNavigate(Route.WorkspacesList) }, testTag = "cc_workspaces_btn")
+                                if (featureFlags.isEnabled(LifeXFeatureFlag.PERSONAL_UNIVERSE)) {
+                                    QuietBtn("Universe", onClick = { onNavigate(Route.PersonalUniverse) }, testTag = "cc_universe_btn")
+                                }
+                                if (featureFlags.isEnabled(LifeXFeatureFlag.AI_MISSION_CONTROL)) {
+                                    QuietBtn("Mission Control", onClick = { onNavigate(Route.AiMissionControl) }, testTag = "cc_mission_control_btn")
+                                }
+                                if (featureFlags.isEnabled(LifeXFeatureFlag.SKILL_TREE)) {
+                                    QuietBtn("Skill Tree", onClick = { onNavigate(Route.SkillTree) }, testTag = "cc_skill_tree_btn")
+                                }
+                                if (featureFlags.isEnabled(LifeXFeatureFlag.LIFE_RPG)) {
+                                    QuietBtn("Life RPG", onClick = { onNavigate(Route.Achievements) }, testTag = "cc_rpg_btn")
+                                }
+                                if (featureFlags.isEnabled(LifeXFeatureFlag.LIFE_TIMELINE)) {
+                                    QuietBtn("Timeline", onClick = { onNavigate(Route.LifeTimeline) }, testTag = "cc_timeline_btn")
+                                }
+                                if (featureFlags.isEnabled(LifeXFeatureFlag.DISCOVERY_ENGINE)) {
+                                    QuietBtn("Discovery", onClick = { onNavigate(Route.DiscoveryEngine) }, testTag = "cc_discovery_btn")
+                                }
+                                if (featureFlags.isEnabled(LifeXFeatureFlag.RESEARCH_RADAR)) {
+                                    QuietBtn("Research", onClick = { onNavigate(Route.ResearchRadar) }, testTag = "cc_research_btn")
+                                }
                             }
                             LifeosCard(backgroundColor = c.surface2, testTag = "cc_autonomy_card") {
                                 Row(

@@ -49,7 +49,9 @@ import com.example.lifeos.domain.AutomationDryRunResult
 import com.example.lifeos.domain.AutomationTriggerEvent
 import com.example.lifeos.domain.AutomationTriggerType
 import com.example.lifeos.domain.AutonomyLevel
+import com.example.lifeos.domain.LifeXFeatureFlag
 import com.example.lifeos.domain.automation.AutomationEvaluator
+import com.example.lifeos.domain.lifex.AutomationMarketplaceCatalog
 import com.example.lifeos.ui.components.EmptyState
 import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
@@ -81,6 +83,7 @@ fun AutomationStudioScreen(
     val executions by vm.automationExecutions.collectAsStateWithLifecycle()
     val emergencyKilled by vm.automationEmergencyDisabled.collectAsStateWithLifecycle()
     val autonomyState by vm.autonomyState.collectAsStateWithLifecycle()
+    val featureFlags by vm.featureFlagsX.collectAsStateWithLifecycle()
 
     var showBuilder by remember { mutableStateOf(false) }
     var dryRunResult by remember { mutableStateOf<AutomationDryRunResult?>(null) }
@@ -302,6 +305,34 @@ fun AutomationStudioScreen(
                             QuietBtn("Delete", color = c.badText, icon = Icons.Outlined.DeleteOutline, onClick = {
                                 scope.launch { vm.deleteAutomationWorkflow(wf.id) }
                             })
+                        }
+                    }
+                }
+            }
+
+            if (featureFlags.isEnabled(LifeXFeatureFlag.AUTOMATION_MARKETPLACE)) {
+                val installedIds = remember(workflows) { workflows.map { it.id }.toSet() }
+                SectionHeader("Automation Marketplace", subtitle = "${AutomationMarketplaceCatalog.templates.size} ready templates")
+                Column(
+                    modifier = Modifier.fillMaxWidth().testTag("auto_marketplace_section"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AutomationMarketplaceCatalog.templates.forEach { tpl ->
+                        val isInstalled = "mkt_${tpl.id}" in installedIds
+                        LifeosCard(accentBorder = if (isInstalled) c.accent else c.line, testTag = "auto_tpl_${tpl.id}") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                StatusPill(tpl.category, "info")
+                                StatusPill(if (isInstalled) "Installed" else if (tpl.requireApproval) "Approval Gated" else "Instant", if (isInstalled) "accent" else "neutral")
+                            }
+                            Text(tpl.title, style = MaterialTheme.typography.titleSmall, color = c.text)
+                            Text(tpl.description, style = MaterialTheme.typography.bodySmall, color = c.sub)
+                            MutedText("Why: ${tpl.recommendedReason}")
+                            SecondaryBtn(
+                                label = if (isInstalled) "Reinstall Template" else "Install Workflow",
+                                icon = Icons.Outlined.Add,
+                                onClick = { scope.launch { vm.installMarketplaceWorkflow(tpl) } },
+                                testTag = "auto_install_${tpl.id}",
+                            )
                         }
                     }
                 }

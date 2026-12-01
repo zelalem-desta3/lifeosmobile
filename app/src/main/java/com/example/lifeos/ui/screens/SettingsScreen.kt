@@ -44,6 +44,7 @@ import com.example.lifeos.data.db.ConflictStrategy
 import com.example.lifeos.data.db.DatabaseIntegrityReport
 import com.example.lifeos.data.remote.GeminiClient
 import com.example.lifeos.data.security.BiometricHelper
+import com.example.lifeos.domain.LifeXFeatureFlag
 import com.example.lifeos.domain.dateKeyFromMillis
 import com.example.lifeos.domain.todayDateKey
 import com.example.lifeos.ui.components.DangerBtn
@@ -101,6 +102,8 @@ fun SettingsScreen(
     val auditLogs by vm.auditLogs.collectAsStateWithLifecycle()
     val syncStrategy by vm.syncConflictStrategy.collectAsStateWithLifecycle()
     val offlineQueueCount by vm.offlineQueueCount.collectAsStateWithLifecycle()
+    val featureFlags by vm.featureFlagsX.collectAsStateWithLifecycle()
+    val rollbackCheckpoints by vm.rollbackCheckpoints.collectAsStateWithLifecycle()
 
     var apiKeyInput by remember { mutableStateOf("") }
     var apiKeyError by remember { mutableStateOf<String?>(null) }
@@ -166,6 +169,18 @@ fun SettingsScreen(
                     pendingRestoreJson = raw
                     pendingRestoreReport = vm.validateJsonBackup(raw)
                 }
+            }
+        }
+    }
+
+    val importPortableLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val raw = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: "" }.getOrNull().orEmpty()
+                val hint = uri.lastPathSegment ?: "import.txt"
+                vm.importPortableFile(raw, hint)
             }
         }
     }
@@ -398,6 +413,50 @@ fun SettingsScreen(
                             MutedText("${snap.sizeBytes} bytes · Tap to inspect & restore")
                         }
                     }
+                }
+            }
+
+            LifeosCard(accentBorder = c.info, stripeColor = c.info, testTag = "settings_portable_import_card") {
+                Eyebrow("PORTABLE PERSONAL DATA IMPORT (.ICS / .MD / .JSON)")
+                MutedText("Permission-free offline import via Android Document Picker. Imports calendar events into Planner and Markdown notes + checklists into Second Brain.")
+                SecondaryBtn(
+                    label = "Import .ics, .md, or .json",
+                    icon = Icons.Outlined.Restore,
+                    onClick = { importPortableLauncher.launch(arrayOf("text/calendar", "text/markdown", "text/plain", "application/json", "*/*")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "settings_import_portable_btn",
+                )
+            }
+
+            LifeosCard(accentBorder = c.accentDim, stripeColor = c.accent, testTag = "settings_feature_flags_card") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Eyebrow("LIFEOS X FEATURE FLAGS & ROLLBACK")
+                    StatusPill("${LifeXFeatureFlag.entries.count { featureFlags.isEnabled(it) }}/${LifeXFeatureFlag.entries.size} On", "accent")
+                }
+                MutedText("Disable any module without breaking core Tasks, Goals, Habits, or Backups. Toggle changes save an automatic rollback checkpoint.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryBtn(
+                        label = "Save Checkpoint",
+                        onClick = { scope.launch { vm.saveRollbackCheckpoint("Manual checkpoint (${todayDateKey()})") } },
+                        modifier = Modifier.weight(1f),
+                        testTag = "settings_save_checkpoint_btn",
+                    )
+                    SecondaryBtn(
+                        label = "Rollback (${rollbackCheckpoints.size})",
+                        enabled = rollbackCheckpoints.isNotEmpty(),
+                        onClick = { scope.launch { vm.restoreLatestRollbackCheckpoint() } },
+                        modifier = Modifier.weight(1f),
+                        testTag = "settings_rollback_btn",
+                    )
+                }
+                LifeXFeatureFlag.entries.forEach { flag ->
+                    SettingToggleRow(
+                        title = flag.title,
+                        subtitle = "${flag.phaseGroup} · ${flag.description}",
+                        checked = featureFlags.isEnabled(flag),
+                        onCheckedChange = { on -> scope.launch { vm.toggleFeatureFlag(flag, on) } },
+                        testTag = "flag_switch_${flag.key}",
+                    )
                 }
             }
 

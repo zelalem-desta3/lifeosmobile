@@ -81,6 +81,8 @@ import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.theme.LocalReducedMotion
 import com.example.lifeos.ui.theme.tabular
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
+import com.example.lifeos.domain.FocusRoomPreset
+import com.example.lifeos.domain.LifeXFeatureFlag
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -99,6 +101,8 @@ fun FocusScreen(
     val customPresets by vm.focusPresets.collectAsStateWithLifecycle()
     val goals by vm.goals.collectAsStateWithLifecycle()
     val audioPrefs by vm.audioPrefs.collectAsStateWithLifecycle()
+    val featureFlags by vm.featureFlagsX.collectAsStateWithLifecycle()
+    val roomConfig by vm.focusRoomConfig.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { FocusTimerManager.syncFromDisk(context) }
 
@@ -183,6 +187,60 @@ fun FocusScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!hasNotifPerm) QuietBtn("Notification Center", icon = Icons.Outlined.NotificationsActive, onClick = { onNavigate(Route.NotificationCenter) }, testTag = "focus_open_notif_center")
                         if (!ignoringBattery) QuietBtn("Battery Settings", onClick = { ReminderScheduler.openBatteryOptimizationSettings(context) }, testTag = "focus_battery_settings")
+                    }
+                }
+            }
+
+            if (featureFlags.isEnabled(LifeXFeatureFlag.FOCUS_ROOMS)) {
+                val activeRoom = roomConfig.preset
+                LifeosCard(accentBorder = c.info, stripeColor = c.info, testTag = "focus_rooms_card") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Eyebrow("IMMERSIVE FOCUS ROOMS")
+                        StatusPill("${activeRoom.defaultMinutes}m Preset", "info")
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FocusRoomPreset.entries.forEach { preset ->
+                            FilterChipPill(
+                                label = preset.title.substringBefore(" "),
+                                selected = roomConfig.roomKey == preset.key,
+                                onClick = {
+                                    scope.launch {
+                                        vm.saveFocusRoomConfig(roomConfig.copy(roomKey = preset.key))
+                                        if (!timerState.isRunning) {
+                                            customMinutesText = preset.defaultMinutes.toString()
+                                            FocusTimerManager.setDurationMinutes(context, preset.defaultMinutes)
+                                        }
+                                        if (intentionDraft.isBlank()) {
+                                            intentionDraft = preset.title
+                                            FocusTimerManager.updateMeta(context, preset.title, noteDraft, linkedGoalId)
+                                        }
+                                        if (roomConfig.ambientCueEnabled) {
+                                            SoundEngine.playPreset(
+                                                context,
+                                                if (preset == FocusRoomPreset.RESEARCH_SANCTUARY || preset == FocusRoomPreset.CALM_READING) SoundPreset.MEDITATION_BELL else SoundPreset.SOFT_CHIME,
+                                            )
+                                        }
+                                    }
+                                },
+                                testTag = "focus_room_${preset.key}",
+                            )
+                        }
+                    }
+                    Text(activeRoom.title, style = MaterialTheme.typography.titleSmall, color = c.text)
+                    MutedText("${activeRoom.subtitle} · ${activeRoom.soundDescription}")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChipPill(
+                            label = if (roomConfig.ambientCueEnabled) "Acoustic Cue On" else "Acoustic Cue Off",
+                            selected = roomConfig.ambientCueEnabled,
+                            onClick = { scope.launch { vm.saveFocusRoomConfig(roomConfig.copy(ambientCueEnabled = !roomConfig.ambientCueEnabled)) } },
+                            testTag = "focus_room_ambient_toggle",
+                        )
+                        FilterChipPill(
+                            label = if (roomConfig.breathingPacerEnabled) "Breathing Pacer On" else "Breathing Pacer Off",
+                            selected = roomConfig.breathingPacerEnabled,
+                            onClick = { scope.launch { vm.saveFocusRoomConfig(roomConfig.copy(breathingPacerEnabled = !roomConfig.breathingPacerEnabled)) } },
+                            testTag = "focus_room_breathing_toggle",
+                        )
                     }
                 }
             }
