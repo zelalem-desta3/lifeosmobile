@@ -105,21 +105,23 @@ fun FeatureFlagGuard(
 @Composable
 fun ObsidianHudCard(
     modifier: Modifier = Modifier,
-    glowColor: Color = Color(0xFF38BDF8),
+    glowColor: Color? = null,
     testTag: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalLifeosColors.current
-    val hudBg = if (c.isDark) Color(0xFF070C17) else c.surface
-    val border = glowColor.copy(alpha = if (c.isDark) 0.45f else 0.35f)
+    val resolvedGlow = glowColor ?: c.accent
+    val hudBg = if (c.isDark) c.heroStart else c.surface
+    val border = resolvedGlow.copy(alpha = if (c.isDark) 0.42f else 0.30f)
     Surface(
         modifier = if (testTag != null) modifier.fillMaxWidth().testTag(testTag) else modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = hudBg,
         border = BorderStroke(1.dp, border),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             content = content,
         )

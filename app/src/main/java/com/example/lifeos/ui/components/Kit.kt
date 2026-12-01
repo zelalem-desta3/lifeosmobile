@@ -59,7 +59,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -130,7 +134,16 @@ fun LifeosTopBar(
                 titleContentColor = c.text,
             ),
         )
-        HorizontalDivider(thickness = 1.dp, color = c.lineSubtle)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(c.lineSubtle, c.accent.copy(alpha = 0.42f), c.lineSubtle),
+                    ),
+                ),
+        )
     }
 }
 
@@ -145,6 +158,28 @@ fun LifeosScrollScreen(
         modifier = modifier
             .fillMaxSize()
             .background(c.bg)
+            .drawBehind {
+                if (c.isDark) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(c.accent.copy(alpha = 0.08f), Color.Transparent),
+                            center = Offset(size.width * 0.85f, size.height * 0.06f),
+                            radius = size.width * 0.72f,
+                        ),
+                        center = Offset(size.width * 0.85f, size.height * 0.06f),
+                        radius = size.width * 0.72f,
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(c.info.copy(alpha = 0.06f), Color.Transparent),
+                            center = Offset(size.width * 0.12f, size.height * 0.42f),
+                            radius = size.width * 0.65f,
+                        ),
+                        center = Offset(size.width * 0.12f, size.height * 0.42f),
+                        radius = size.width * 0.65f,
+                    )
+                }
+            }
             .imePadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -153,7 +188,7 @@ fun LifeosScrollScreen(
                 .fillMaxWidth()
                 .widthIn(max = maxContentWidth)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )
@@ -173,9 +208,19 @@ fun LifeosCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalLifeosColors.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(14.dp)
     val bg = backgroundColor ?: if (elevated) c.surfaceElevated else c.surface
     val border = accentBorder ?: if (elevated) c.cardLine else c.line
+    val sheenBrush = if (backgroundColor == null && c.isDark) {
+        Brush.verticalGradient(
+            listOf(
+                lerp(bg, c.accent, if (elevated) 0.05f else 0.02f),
+                bg,
+            ),
+        )
+    } else {
+        null
+    }
     val mod = modifier
         .fillMaxWidth()
         .clip(shape)
@@ -186,16 +231,21 @@ fun LifeosCard(
         shape = shape,
         color = bg,
         tonalElevation = if (elevated) 2.dp else 0.dp,
-        shadowElevation = if (elevated && !c.isDark) 2.dp else 0.dp,
+        shadowElevation = if (elevated && !c.isDark) 3.dp else 0.dp,
         border = BorderStroke(1.dp, border),
     ) {
+        val innerModifier = if (sheenBrush != null) Modifier.background(sheenBrush) else Modifier
         if (stripeColor != null) {
-            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            Row(modifier = innerModifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                 Box(
                     modifier = Modifier
-                        .width(4.dp)
+                        .width(3.dp)
                         .fillMaxHeight()
-                        .background(stripeColor),
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(stripeColor, stripeColor.copy(alpha = 0.45f)),
+                            ),
+                        ),
                 )
                 Column(
                     modifier = Modifier
@@ -207,7 +257,7 @@ fun LifeosCard(
             }
         } else {
             Column(
-                modifier = Modifier.padding(contentPadding),
+                modifier = innerModifier.padding(contentPadding),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 content = content,
             )
@@ -274,7 +324,7 @@ fun PrimaryBtn(
         modifier = modifier
             .heightIn(min = 48.dp)
             .testTag(testTag),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = c.accent,
             contentColor = c.onAccent,
@@ -307,16 +357,16 @@ fun SecondaryBtn(
         modifier = modifier
             .heightIn(min = 48.dp)
             .testTag(testTag),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, c.line),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, c.cardLine),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = c.surface2,
+            containerColor = c.surface2.copy(alpha = if (c.isDark) 0.85f else 1f),
             contentColor = c.text,
         ),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
         if (icon != null) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = c.accent)
             Spacer(Modifier.width(6.dp))
         }
         Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -491,10 +541,11 @@ fun ProgressBar(
         label = "progress_fill",
     )
     val shown = if (reducedMotion) clamped else animated
+    val fillColor = color ?: c.accent
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(8.dp)
+            .height(7.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(c.surface2),
     ) {
@@ -503,7 +554,11 @@ fun ProgressBar(
                 .fillMaxHeight()
                 .fillMaxWidth(shown)
                 .clip(RoundedCornerShape(999.dp))
-                .background(color ?: c.accent),
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(fillColor, lerp(fillColor, c.secondary, 0.35f)),
+                    ),
+                ),
         )
     }
 }

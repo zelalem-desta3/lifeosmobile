@@ -1,20 +1,17 @@
 package com.example.lifeos.ui.screens
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -31,14 +28,10 @@ import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,15 +43,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.lifeos.R
 import com.example.lifeos.domain.DailyReflection
 import com.example.lifeos.domain.LifeXFeatureFlag
 import com.example.lifeos.domain.TodayWidgetId
@@ -77,6 +66,7 @@ import com.example.lifeos.ui.components.LifeosCard
 import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.MutedText
+import com.example.lifeos.ui.components.ObsidianHudCard
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.ProgressBar
 import com.example.lifeos.ui.components.QuietBtn
@@ -94,6 +84,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TodayScreen(
     vm: LifeosViewModel,
@@ -112,6 +103,10 @@ fun TodayScreen(
     val aiProposals by vm.aiProposals.collectAsStateWithLifecycle()
     val todayLayout by vm.todayLayout.collectAsStateWithLifecycle()
     val featureFlags by vm.featureFlagsX.collectAsStateWithLifecycle()
+    val milestones by vm.milestones.collectAsStateWithLifecycle()
+    val unlockedAchievements by vm.unlockedAchievements.collectAsStateWithLifecycle()
+    val skillProgress by vm.skillNodeProgress.collectAsStateWithLifecycle()
+    val wellbeing by vm.wellbeingEntries.collectAsStateWithLifecycle()
     val timerState by FocusTimerManager.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { FocusTimerManager.syncFromDisk(context) }
@@ -131,7 +126,7 @@ fun TodayScreen(
     val activeGoals = remember(goals) { goals.filter { it.status == "active" } }
     val openTasksCount = remember(tasks) { tasks.count { it.status == "not_started" || it.status == "in_progress" } }
     val overdueCount = remember(tasks, now) { tasks.count { (it.status == "not_started" || it.status == "in_progress") && isOverdue(it, now) } }
-    val pendingProposalsCount = remember(aiProposals) { aiProposals.count { it.status == "pending" } }
+    val pendingProposalsCount = remember(aiProposals) { aiProposals.count { it.status.equals("pending", ignoreCase = true) } }
     val activeHabits = remember(habits) { habits.filter { it.active } }
     val logsToday = remember(habitLogs, todayKey) { habitLogs.filter { it.dateKey == todayKey } }
     val loggedTodayIds = remember(logsToday) { logsToday.map { it.habitId }.toSet() }
@@ -146,6 +141,9 @@ fun TodayScreen(
     val dueHabitsCount = remember(activeHabits, todayKey) {
         activeHabits.count { !isHabitDelayed(it, todayKey) }
     }
+    val habitsLeftCount = remember(activeHabits, loggedTodayIds, dueHabitsCount) {
+        (dueHabitsCount - loggedTodayIds.intersect(activeHabits.map { it.id }.toSet()).size).coerceAtLeast(0)
+    }
     val victory = remember(tasksDoneToday, loggedTodayIds, dueHabitsCount, earlyWinsToday, focusMinsToday) {
         computeDailyVictoryScore(
             tasksDoneToday = tasksDoneToday,
@@ -154,6 +152,9 @@ fun TodayScreen(
             earlyHabitWins = earlyWinsToday,
             focusMinutesToday = focusMinsToday,
         )
+    }
+    val rpgProfile = remember(goals, milestones, tasks, habitLogs, focusSessions, skillProgress, unlockedAchievements, wellbeing) {
+        vm.computeLifeRpgProfile()
     }
 
     val intelligenceReport = remember(goals, tasks, habits, habitLogs, focusSessions, reflections) {
@@ -180,78 +181,22 @@ fun TodayScreen(
 
     val visibleWidgets = remember(todayLayout) { todayLayout.visibleOrderedWidgets() }
 
-    LifeosScrollScreen(maxContentWidth = 840.dp) {
-        // Executive Horizon Hero Banner with Customize & Search controls
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(156.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(c.surface),
-        ) {
-            Image(
-                painter = painterResource(R.drawable.img_lifeos_horizon_1796045152358),
-                contentDescription = "LIFEOS Horizon",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize(),
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Black.copy(alpha = 0.28f), Color.Black.copy(alpha = 0.82f)),
-                        ),
-                    ),
-            )
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.42f),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    IconButton(
-                        onClick = { onNavigate(Route.SecondBrainSearch) },
-                        modifier = Modifier.size(48.dp).testTag("today_search_btn"),
-                    ) {
-                        Icon(Icons.Outlined.Search, contentDescription = "Global Search", tint = Color.White)
-                    }
-                }
-                Surface(
-                    color = Color.Black.copy(alpha = 0.42f),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    IconButton(
-                        onClick = { showCustomize = !showCustomize },
-                        modifier = Modifier.size(48.dp).testTag("today_customize_btn"),
-                    ) {
-                        Icon(Icons.Outlined.Tune, contentDescription = "Customize Today Widgets", tint = c.accent)
-                    }
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Eyebrow(text = "$dateHeader · LIFEOS", color = c.accent)
-                Text(
-                    text = "$greeting. Calm clarity, one step.",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = Color.White,
-                )
-                Text(
-                    text = "${activeGoals.size} active goals · ${(dueHabitsCount - loggedTodayIds.intersect(activeHabits.map { it.id }.toSet()).size).coerceAtLeast(0)} habits left · ${focusMinsToday}m focus",
-                    style = MaterialTheme.typography.bodyMedium.tabular(),
-                    color = Color.White.copy(alpha = 0.88f),
-                )
-            }
-        }
+    LifeosScrollScreen(maxContentWidth = 860.dp) {
+        // 1. OS Identity, Greeting & Date Command Header
+        TodayOsCommandHeader(
+            dateHeader = dateHeader,
+            greeting = greeting,
+            activeGoalsCount = activeGoals.size,
+            habitsLeftCount = habitsLeftCount,
+            focusMinutesToday = focusMinsToday,
+            overdueCount = overdueCount,
+            focusRunning = timerState.isRunning,
+            rpgProfile = rpgProfile,
+            onVoiceClick = { onNavigate(Route.VoiceAssistant) },
+            onSearchClick = { onNavigate(Route.SecondBrainSearch) },
+            onCustomizeClick = { showCustomize = !showCustomize },
+            onRpgClick = { onNavigate(Route.Achievements) },
+        )
 
         if (showCustomize) {
             TodayCustomizePanel(
@@ -263,7 +208,7 @@ fun TodayScreen(
             )
         }
 
-        // Bento KPI Strip
+        // 2. Telemetry KPI Matrix
         TodayBentoMetricsRow(
             tasksDoneToday = tasksDoneToday,
             openTasksCount = openTasksCount,
@@ -274,10 +219,11 @@ fun TodayScreen(
             onNavigate = onNavigate,
         )
 
+        // 3. Modular Command Widgets
         for (widgetId in visibleWidgets) {
             when (widgetId) {
                 TodayWidgetId.HERO_SCORE -> {
-                    LifeosCard(accentBorder = c.accentDim, elevated = true) {
+                    ObsidianHudCard(glowColor = c.accent, testTag = "today_progress_hud") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -287,24 +233,34 @@ fun TodayScreen(
                                 percent = victory.scorePercent,
                                 label = victory.gradeLabel,
                                 size = 104.dp,
+                                accentColor = c.accent,
                             )
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Eyebrow("DAILY VICTORY ENGINE")
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Eyebrow("PERSONAL PROGRESS HUD", color = c.accent)
+                                    StatusPill("LVL ${rpgProfile.level}", tone = "accent")
+                                }
                                 Text(
                                     text = "$tasksDoneToday tasks · ${loggedTodayIds.size}/$dueHabitsCount habits · ${focusMinsToday}m focus",
                                     style = MaterialTheme.typography.titleMedium.tabular(),
-                                    color = c.text,
+                                    color = if (c.isDark) Color.White else c.text,
                                 )
-                                if (earlyWinsToday > 0) {
-                                    StatusPill("⚡ $earlyWinsToday early win${if (earlyWinsToday == 1) "" else "s"}", tone = "accent")
-                                } else {
-                                    MutedText("Log wins or celebrate tonight to keep momentum high.")
-                                }
+                                val xpFraction = (rpgProfile.xpIntoLevel.toFloat() / rpgProfile.xpNeededForLevel.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                                ProgressBar(fraction = xpFraction, color = c.accent)
+                                Text(
+                                    text = "${rpgProfile.rankTitle} · ${rpgProfile.xpIntoLevel}/${rpgProfile.xpNeededForLevel} XP to Level ${rpgProfile.level + 1}",
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                    color = if (c.isDark) Color.White.copy(alpha = 0.72f) else c.muted,
+                                )
                             }
                         }
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             PrimaryBtn(
                                 label = "Celebrate Today ✨",
@@ -417,21 +373,22 @@ fun TodayScreen(
                 }
 
                 TodayWidgetId.NEXT_BEST_ACTION -> {
-                    SectionHeader(title = "Next best action", subtitle = "Highest-leverage item right now")
+                    SectionHeader(title = "Next best action", subtitle = "Highest-leverage mission right now")
                     if (nextTask != null) {
                         val overdue = isOverdue(nextTask)
                         val goalName = activeGoals.firstOrNull { it.id == nextTask.goalId }?.title
                         LifeosCard(
-                            accentBorder = if (overdue) c.bad else c.accentDim,
+                            accentBorder = if (overdue) c.bad else c.accent.copy(alpha = 0.55f),
                             stripeColor = if (overdue) c.bad else c.accent,
                             backgroundColor = c.focusBg,
+                            elevated = true,
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Eyebrow(text = if (overdue) "OVERDUE PRIORITY" else "RECOMMENDED FIRST", color = if (overdue) c.badText else c.accent)
+                                Eyebrow(text = if (overdue) "OVERDUE MISSION" else "PRIORITY TARGET", color = if (overdue) c.badText else c.accent)
                                 StatusPill(
                                     label = nextTask.priority.uppercase(),
                                     tone = if (overdue) "bad" else "accent",
@@ -449,7 +406,7 @@ fun TodayScreen(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 PrimaryBtn(
-                                    label = "Mark Done",
+                                    label = "Complete Mission",
                                     onClick = { scope.launch { vm.completeTask(nextTask) } },
                                     modifier = Modifier.weight(1f),
                                     testTag = "today_complete_next_task",
@@ -466,7 +423,7 @@ fun TodayScreen(
                     } else {
                         EmptyState(
                             title = "All caught up",
-                            hint = "Add a focused action below or ask the Coach what deserves today's attention.",
+                            hint = "Add a focused mission below or open AI Core for today's strategic brief.",
                             icon = Icons.Outlined.CheckCircle,
                         )
                     }
@@ -474,7 +431,7 @@ fun TodayScreen(
 
                 TodayWidgetId.QUICK_CAPTURE -> {
                     LifeosCard {
-                        Eyebrow("Quick capture")
+                        Eyebrow("QUICK MISSION CAPTURE")
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -483,8 +440,8 @@ fun TodayScreen(
                             LifeosTextField(
                                 value = quickTaskTitle,
                                 onValueChange = { quickTaskTitle = it },
-                                label = "New action",
-                                placeholder = "Draft proposal, call mentor…",
+                                label = "New mission",
+                                placeholder = "Draft architecture, ship lab…",
                                 modifier = Modifier.weight(1f),
                                 testTag = "today_quick_task_input",
                             )
@@ -532,6 +489,7 @@ fun TodayScreen(
                         report = intelligenceReport,
                         onOpenCoach = { onNavigate(Route.Coach) },
                         onOpenAgents = { onNavigate(Route.AgentOrchestrator) },
+                        onOpenMissionControl = { onNavigate(Route.AiMissionControl) },
                     )
                 }
 
@@ -556,7 +514,7 @@ fun TodayScreen(
                     if (activeHabits.isEmpty()) {
                         EmptyState(
                             title = "No daily habits yet",
-                            hint = "Build consistency with a 21-, 42-, or 63-day habit journey.",
+                            hint = "Build consistency with a 21-, 42-, or 63-day habit protocol.",
                             actionLabel = "Create habit",
                             onAction = { onNavigate(Route.Habits) },
                         )
@@ -598,7 +556,7 @@ fun TodayScreen(
                                             else -> habit.scheduledTime?.let { "Target: $it" }
                                         }
                                         if (!sub.isNullOrBlank()) {
-                                            Text(text = sub, style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                                            Text(text = sub, style = MaterialTheme.typography.bodySmall, color = c.muted)
                                         }
                                     }
                                     when {
@@ -614,8 +572,8 @@ fun TodayScreen(
 
                 TodayWidgetId.GOALS -> {
                     SectionHeader(
-                        title = "Active goals",
-                        subtitle = "${activeGoals.size} in motion",
+                        title = "Goal progress",
+                        subtitle = "${activeGoals.size} active objectives",
                         actionLabel = "All goals",
                         onAction = { onNavigate(Route.Goals) },
                         actionTestTag = "today_all_goals",
@@ -634,6 +592,7 @@ fun TodayScreen(
                             LifeosCard(
                                 onClick = { onNavigate(Route.GoalDetail(goal.id)) },
                                 stripeColor = if (goal.priority == "critical") c.bad else c.accent,
+                                elevated = true,
                                 modifier = Modifier.testTag("today_goal_${goal.id}"),
                             ) {
                                 Row(
@@ -657,52 +616,55 @@ fun TodayScreen(
                 }
 
                 TodayWidgetId.EXPLORE_MODULES -> {
-                    SectionHeader(title = "Explore modules", subtitle = "Quick jump across LIFEOS")
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryBtn("Focus", onClick = { onNavigate(Route.FocusTimer) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.Timer, testTag = "today_shortcut_focus")
-                        SecondaryBtn("Agenda", onClick = { onNavigate(Route.Calendar) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.CalendarMonth, testTag = "today_shortcut_calendar")
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryBtn("Decisions", onClick = { onNavigate(Route.Decisions) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.Analytics, testTag = "today_shortcut_decisions")
-                        SecondaryBtn("Insights", onClick = { onNavigate(Route.Insights) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.Insights, testTag = "today_shortcut_insights")
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryBtn("Command", onClick = { onNavigate(Route.CommandCenter) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.Explore, testTag = "today_shortcut_command")
-                        SecondaryBtn("Library", onClick = { onNavigate(Route.LibraryList) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.MenuBook, testTag = "today_shortcut_library")
-                    }
+                    SectionHeader(title = "OS Module Dock", subtitle = "Direct intelligence workspaces")
                     val showUniverse = featureFlags.isEnabled(LifeXFeatureFlag.PERSONAL_UNIVERSE)
                     val showMissionControl = featureFlags.isEnabled(LifeXFeatureFlag.AI_MISSION_CONTROL)
                     val showSkillTree = featureFlags.isEnabled(LifeXFeatureFlag.SKILL_TREE)
                     val showRpg = featureFlags.isEnabled(LifeXFeatureFlag.LIFE_RPG)
                     val showTimeline = featureFlags.isEnabled(LifeXFeatureFlag.LIFE_TIMELINE)
                     val showDiscovery = featureFlags.isEnabled(LifeXFeatureFlag.DISCOVERY_ENGINE)
-                    if (showUniverse || showMissionControl) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (showUniverse) {
-                                SecondaryBtn("Universe", onClick = { onNavigate(Route.PersonalUniverse) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.Public, testTag = "today_shortcut_universe")
-                            }
-                            if (showMissionControl) {
-                                SecondaryBtn("AI HUD", onClick = { onNavigate(Route.AiMissionControl) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.Terminal, testTag = "today_shortcut_mc")
-                            }
-                        }
-                    }
-                    if (showSkillTree || showRpg) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (showSkillTree) {
-                                SecondaryBtn("Skill Tree", onClick = { onNavigate(Route.SkillTree) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.School, testTag = "today_shortcut_skill_tree")
-                            }
-                            if (showRpg) {
-                                SecondaryBtn("Life RPG", onClick = { onNavigate(Route.Achievements) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.EmojiEvents, testTag = "today_shortcut_rpg")
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (showUniverse || showMissionControl) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (showUniverse) {
+                                    TodayQuickModuleTile("Life Universe", "6-world map", Icons.Outlined.Public, c.accent, { onNavigate(Route.PersonalUniverse) }, "today_shortcut_universe", Modifier.weight(1f))
+                                }
+                                if (showMissionControl) {
+                                    TodayQuickModuleTile("AI Mission", "Agent HUD", Icons.Outlined.Terminal, c.secondary, { onNavigate(Route.AiMissionControl) }, "today_shortcut_mc", Modifier.weight(1f))
+                                }
                             }
                         }
-                    }
-                    if (showTimeline || showDiscovery) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (showTimeline) {
-                                SecondaryBtn("Timeline", onClick = { onNavigate(Route.LifeTimeline) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.History, testTag = "today_shortcut_timeline")
+                        if (showSkillTree || showRpg) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (showSkillTree) {
+                                    TodayQuickModuleTile("Skill Tree", "Labs & quizzes", Icons.Outlined.School, c.info, { onNavigate(Route.SkillTree) }, "today_shortcut_skill_tree", Modifier.weight(1f))
+                                }
+                                if (showRpg) {
+                                    TodayQuickModuleTile("Life RPG", "XP & Museum", Icons.Outlined.EmojiEvents, c.warn, { onNavigate(Route.Achievements) }, "today_shortcut_rpg", Modifier.weight(1f))
+                                }
                             }
-                            if (showDiscovery) {
-                                SecondaryBtn("Discovery", onClick = { onNavigate(Route.DiscoveryEngine) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.Hub, testTag = "today_shortcut_discovery")
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TodayQuickModuleTile("Focus Rooms", "Timer & ambient", Icons.Outlined.Timer, c.accent, { onNavigate(Route.FocusTimer) }, "today_shortcut_focus", Modifier.weight(1f))
+                            TodayQuickModuleTile("Agenda", "Local schedule", Icons.Outlined.CalendarMonth, c.info, { onNavigate(Route.Calendar) }, "today_shortcut_calendar", Modifier.weight(1f))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TodayQuickModuleTile("Decisions", "Arena & biases", Icons.Outlined.Analytics, c.warn, { onNavigate(Route.Decisions) }, "today_shortcut_decisions", Modifier.weight(1f))
+                            TodayQuickModuleTile("Insights", "Score & charts", Icons.Outlined.Insights, c.secondary, { onNavigate(Route.Insights) }, "today_shortcut_insights", Modifier.weight(1f))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TodayQuickModuleTile("Command", "Full cockpit", Icons.Outlined.Explore, c.accent, { onNavigate(Route.CommandCenter) }, "today_shortcut_command", Modifier.weight(1f))
+                            TodayQuickModuleTile("Library", "Book wisdom", Icons.Outlined.MenuBook, c.info, { onNavigate(Route.LibraryList) }, "today_shortcut_library", Modifier.weight(1f))
+                        }
+                        if (showTimeline || showDiscovery) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (showTimeline) {
+                                    TodayQuickModuleTile("Timeline", "Replay history", Icons.Outlined.History, c.info, { onNavigate(Route.LifeTimeline) }, "today_shortcut_timeline", Modifier.weight(1f))
+                                }
+                                if (showDiscovery) {
+                                    TodayQuickModuleTile("Discovery", "Idea synthesis", Icons.Outlined.Hub, c.accent, { onNavigate(Route.DiscoveryEngine) }, "today_shortcut_discovery", Modifier.weight(1f))
+                                }
                             }
                         }
                     }

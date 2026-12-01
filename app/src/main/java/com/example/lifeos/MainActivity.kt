@@ -24,20 +24,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.WbSunny
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.WbSunny
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +58,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -249,11 +253,11 @@ internal fun LifeosAppShell(
 
     val topTabs = remember {
         listOf(
-            TopTabItem(Route.Today, "Today", Icons.Filled.WbSunny, Icons.Outlined.WbSunny, "tab_today"),
+            TopTabItem(Route.Today, "Home", Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "tab_today"),
             TopTabItem(Route.Goals, "Goals", Icons.Filled.Flag, Icons.Outlined.Flag, "tab_goals"),
-            TopTabItem(Route.Planner, "Planner", Icons.Filled.CheckBox, Icons.Outlined.CheckBox, "tab_planner"),
-            TopTabItem(Route.Coach, "Coach", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, "tab_coach"),
-            TopTabItem(Route.More, "More", Icons.Filled.GridView, Icons.Outlined.GridView, "tab_more"),
+            TopTabItem(Route.Planner, "Missions", Icons.Filled.CheckCircle, Icons.Outlined.CheckCircle, "tab_planner"),
+            TopTabItem(Route.Coach, "AI Core", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, "tab_coach"),
+            TopTabItem(Route.More, "OS Hub", Icons.Filled.Hub, Icons.Outlined.Hub, "tab_more"),
         )
     }
 
@@ -305,10 +309,19 @@ internal fun LifeosAppShell(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 if (isTopTab && !useRail) {
-                    Column {
-                        HorizontalDivider(thickness = 1.dp, color = c.lineSubtle)
+                    Column(modifier = Modifier.background(c.surface)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(c.lineSubtle, c.accent.copy(alpha = 0.55f), c.lineSubtle),
+                                    ),
+                                ),
+                        )
                         NavigationBar(
-                            containerColor = c.surface,
+                            containerColor = c.glassSurface,
                             tonalElevation = 0.dp,
                             windowInsets = NavigationBarDefaults.windowInsets,
                         ) {
@@ -322,9 +335,16 @@ internal fun LifeosAppShell(
                                         Icon(
                                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                             contentDescription = tab.label,
+                                            modifier = Modifier.size(22.dp),
                                         )
                                     },
-                                    label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
+                                    label = {
+                                        Text(
+                                            text = tab.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                        )
+                                    },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = c.accent,
                                         selectedTextColor = c.accent,
@@ -352,17 +372,23 @@ internal fun LifeosAppShell(
                             Column(
                                 horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                                modifier = Modifier.padding(top = 10.dp, bottom = 10.dp),
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
-                                        .background(c.accentSoft, RoundedCornerShape(10.dp)),
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(c.accentSoft, c.secondarySoft),
+                                            ),
+                                        )
+                                        .border(1.dp, c.accent.copy(alpha = 0.45f), RoundedCornerShape(11.dp)),
                                     contentAlignment = androidx.compose.ui.Alignment.Center,
                                 ) {
                                     Text(
-                                        text = "OS",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        text = "LX",
+                                        style = MaterialTheme.typography.labelLarge,
                                         color = c.accent,
                                     )
                                 }
@@ -394,7 +420,7 @@ internal fun LifeosAppShell(
                                         contentDescription = tab.label,
                                     )
                                 },
-                                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
+                                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = c.accent,
                                     selectedTextColor = c.accent,
@@ -406,7 +432,16 @@ internal fun LifeosAppShell(
                             )
                         }
                     }
-                    Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(c.lineSubtle))
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(c.lineSubtle, c.accent.copy(alpha = 0.35f), c.lineSubtle),
+                                ),
+                            ),
+                    )
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {

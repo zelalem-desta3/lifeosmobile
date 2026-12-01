@@ -261,4 +261,87 @@ class Lifeos10VisualDesignUiTest {
         composeRule.onNodeWithTag("tab_today").assertIsDisplayed()
         composeRule.onNodeWithTag("tab_more").assertIsDisplayed()
     }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp")
+    fun redesignedHomeCommandCenterAndDockRenderWithoutOverlap() {
+        vm.resetTodayLayout()
+        vm.setThemeMode(ThemeMode.DARK)
+        vm.setAccentTheme(AccentTheme.CYAN)
+
+        composeRule.setContent {
+            LifeosTheme(mode = ThemeMode.DARK, accent = AccentTheme.CYAN, reducedMotion = true) {
+                TodayScreen(vm = vm, onNavigate = {})
+            }
+        }
+        waitUntilIdle {
+            TodayWidgetId.AI_BRIEFING !in vm.todayLayout.value.hiddenWidgets &&
+                composeRule.onAllNodesWithTag("today_ai_brief_summary_card").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val headerNode = composeRule.onNodeWithTag("today_os_hero_header").assertIsDisplayed().fetchSemanticsNode()
+        assertTrue(headerNode.boundsInRoot.width > 100f && headerNode.boundsInRoot.height > 80f)
+
+        composeRule.onNodeWithTag("today_rpg_hud").assertIsDisplayed()
+        val voiceBounds = composeRule.onNodeWithTag("today_voice_btn").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val searchBounds = composeRule.onNodeWithTag("today_search_btn").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val customizeBounds = composeRule.onNodeWithTag("today_customize_btn").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(voiceBounds.right <= searchBounds.left + 1f)
+        assertTrue(searchBounds.right <= customizeBounds.left + 1f)
+
+        composeRule.onNodeWithTag("today_progress_hud").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("today_celebrate_btn").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("today_live_focus_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("today_ai_brief_summary_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("today_brief_mc_btn").performScrollTo().assertIsDisplayed()
+
+        // Verify 2-column OS Module Dock tiles render cleanly without horizontal overlap
+        val universeBounds = composeRule.onNodeWithTag("today_shortcut_universe").performScrollTo().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val mcBounds = composeRule.onNodeWithTag("today_shortcut_mc").performScrollTo().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(universeBounds.width > 80f && mcBounds.width > 80f)
+        assertTrue(universeBounds.right <= mcBounds.left + 1f)
+
+        val focusBounds = composeRule.onNodeWithTag("today_shortcut_focus").performScrollTo().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val calBounds = composeRule.onNodeWithTag("today_shortcut_calendar").performScrollTo().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(focusBounds.right <= calBounds.left + 1f)
+
+        composeRule.onNodeWithTag("today_shortcut_timeline").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("today_shortcut_discovery").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp")
+    fun iceLightThemeRendersHomeCommandCenterCleanly() {
+        vm.resetTodayLayout()
+
+        composeRule.setContent {
+            LifeosTheme(mode = ThemeMode.LIGHT, accent = AccentTheme.CYAN, reducedMotion = true) {
+                TodayScreen(vm = vm, onNavigate = {})
+            }
+        }
+        waitUntilIdle {
+            TodayWidgetId.AI_BRIEFING !in vm.todayLayout.value.hiddenWidgets &&
+                composeRule.onAllNodesWithTag("today_os_hero_header").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("today_os_hero_header").assertIsDisplayed()
+        composeRule.onNodeWithTag("today_progress_hud").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("today_shortcut_skill_tree").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp")
+    fun settingsCyanAccentSelectorPersists() {
+        composeRule.setContent {
+            LifeosTheme(mode = ThemeMode.LIGHT, accent = AccentTheme.EMERALD, reducedMotion = true) {
+                SettingsScreen(vm = vm, onNavigate = {}, onBack = {})
+            }
+        }
+        composeRule.onNodeWithTag("settings_accent_row").performScrollTo()
+        composeRule.onNodeWithTag("settings_accent_emerald").performScrollTo().performClick()
+        waitUntilIdle { vm.accentTheme.value == AccentTheme.EMERALD }
+
+        composeRule.onNodeWithTag("settings_accent_cyan").performScrollTo().performClick()
+        waitUntilIdle { vm.accentTheme.value == AccentTheme.CYAN }
+        assertEquals(AccentTheme.CYAN, vm.accentTheme.value)
+    }
 }

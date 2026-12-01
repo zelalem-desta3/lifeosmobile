@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.width
 import com.example.lifeos.ui.theme.JetBrainsMonoFamily
 import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.theme.LocalReducedMotion
@@ -128,65 +130,77 @@ fun MetricTile(
 ) {
     val c = LocalLifeosColors.current
     val toneColor = accentColor ?: c.accent
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     Surface(
         modifier = modifier
             .clip(shape)
             .let { if (testTag != null) it.testTag(testTag) else it }
             .let { if (onClick != null) it.clickable(onClick = onClick) else it },
         shape = shape,
-        color = c.surface,
-        border = BorderStroke(1.dp, c.line),
+        color = c.surfaceElevated,
+        border = BorderStroke(1.dp, toneColor.copy(alpha = if (c.isDark) 0.24f else 0.20f)),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(toneColor.copy(alpha = 0.85f), toneColor.copy(alpha = 0.12f)),
+                        ),
+                    ),
+            )
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = label.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (icon != null) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = toneColor,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
                 Text(
-                    text = label.uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = c.muted,
+                    text = value,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = JetBrainsMonoFamily,
+                        fontWeight = FontWeight.Bold,
+                    ).tabular(),
+                    color = c.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
-                if (icon != null) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = toneColor,
-                        modifier = Modifier.size(16.dp),
+                if (!deltaText.isNullOrBlank()) {
+                    val deltaColor = when (deltaPositive) {
+                        true -> c.secondary
+                        false -> c.bad
+                        null -> toneColor
+                    }
+                    Text(
+                        text = deltaText,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = deltaColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontFamily = JetBrainsMonoFamily,
-                    fontWeight = FontWeight.Bold,
-                ).tabular(),
-                color = c.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!deltaText.isNullOrBlank()) {
-                val deltaColor = when (deltaPositive) {
-                    true -> c.accent
-                    false -> c.bad
-                    null -> c.sub
-                }
-                Text(
-                    text = deltaText,
-                    style = MaterialTheme.typography.labelSmall.tabular(),
-                    color = deltaColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }
@@ -203,26 +217,39 @@ fun SectionHeader(
 ) {
     val c = LocalLifeosColors.current
     Row(
-        modifier = modifier.fillMaxWidth().padding(top = 4.dp),
+        modifier = modifier.fillMaxWidth().padding(top = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = c.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(if (!subtitle.isNullOrBlank()) 28.dp else 18.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Brush.verticalGradient(listOf(c.accent, c.secondary))),
             )
-            if (!subtitle.isNullOrBlank()) {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.muted,
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = c.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         if (!actionLabel.isNullOrBlank() && onAction != null) {
@@ -307,13 +334,17 @@ fun ModuleIconBadge(
 ) {
     val c = LocalLifeosColors.current
     val fg = tint ?: c.accent
-    val bg = containerColor ?: c.accentSoft
+    val bg = containerColor ?: fg.copy(alpha = if (c.isDark) 0.14f else 0.10f)
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(12.dp))
-            .background(bg)
-            .border(1.dp, fg.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
+            .clip(RoundedCornerShape(11.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(bg, bg.copy(alpha = (bg.alpha * 0.6f).coerceAtLeast(0.05f))),
+                ),
+            )
+            .border(1.dp, fg.copy(alpha = 0.30f), RoundedCornerShape(11.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

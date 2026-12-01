@@ -501,9 +501,20 @@ fun RadialScoreGauge(
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(size)) {
-            val strokeW = 10.dp.toPx()
-            val inset = strokeW / 2f + 2.dp.toPx()
+            val strokeW = 9.dp.toPx()
+            val inset = strokeW / 2f + 4.dp.toPx()
             val arcSize = Size(this.size.width - inset * 2, this.size.height - inset * 2)
+            // Outer subtle telemetry halo
+            drawArc(
+                color = ringColor.copy(alpha = 0.14f),
+                startAngle = 140f,
+                sweepAngle = 260f,
+                useCenter = false,
+                topLeft = Offset(inset - 3.dp.toPx(), inset - 3.dp.toPx()),
+                size = Size(arcSize.width + 6.dp.toPx(), arcSize.height + 6.dp.toPx()),
+                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
+            )
+            // Base recessed track
             drawArc(
                 color = c.surface2,
                 startAngle = 140f,
@@ -513,15 +524,19 @@ fun RadialScoreGauge(
                 size = arcSize,
                 style = Stroke(width = strokeW, cap = StrokeCap.Round),
             )
-            drawArc(
-                color = ringColor,
-                startAngle = 140f,
-                sweepAngle = sweepToDraw,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(width = strokeW, cap = StrokeCap.Round),
-            )
+            if (sweepToDraw > 0.5f) {
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        colors = listOf(ringColor, c.secondary, ringColor),
+                    ),
+                    startAngle = 140f,
+                    sweepAngle = sweepToDraw,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = strokeW, cap = StrokeCap.Round),
+                )
+            }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -533,9 +548,9 @@ fun RadialScoreGauge(
                 color = c.text,
             )
             Text(
-                text = label,
+                text = label.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
-                color = c.muted,
+                color = ringColor,
             )
         }
     }

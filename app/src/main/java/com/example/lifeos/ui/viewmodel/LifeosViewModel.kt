@@ -240,8 +240,8 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     val vaultIndex: StateFlow<List<VaultIndexItem>> = store.observeList<VaultIndexItem>("vault").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val auditLogs: StateFlow<List<AuditLogEntity>> = store.observeAuditLogs(60).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val pendingCount: StateFlow<Int> = store.dirtyCountFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
-    val themeMode: StateFlow<ThemeMode> = store.observeMeta("theme.mode").map { ThemeMode.fromKey(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeMode.CLASSIC)
-    val accentTheme: StateFlow<AccentTheme> = store.observeMeta("theme.accent").map { AccentTheme.fromKey(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AccentTheme.EMERALD)
+    val themeMode: StateFlow<ThemeMode> = store.observeMeta("theme.mode").map { ThemeMode.fromKey(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeMode.DARK)
+    val accentTheme: StateFlow<AccentTheme> = store.observeMeta("theme.accent").map { AccentTheme.fromKey(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AccentTheme.CYAN)
     val reducedMotion: StateFlow<Boolean> = store.observeMeta("ui.reduced_motion").map { it == "true" }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     val todayLayout: StateFlow<TodayLayoutConfig> = store.observeMeta("today.layout").map { raw ->
         raw?.let { runCatching { json.decodeFromString<TodayLayoutConfig>(it) }.getOrNull() } ?: TodayLayoutConfig()
