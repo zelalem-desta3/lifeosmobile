@@ -136,6 +136,35 @@ class SecureStorage(context: Context) {
         else prefs.edit().remove("ai_provider_key_$providerId").apply()
     }
 
+    fun saveIntegrationTokens(accountId: String, accessToken: String, refreshToken: String = "") {
+        prefs.edit()
+            .putString("int_access_$accountId", accessToken)
+            .apply {
+                if (refreshToken.isNotBlank()) putString("int_refresh_$accountId", refreshToken)
+            }
+            .apply()
+    }
+
+    fun getIntegrationAccessToken(accountId: String): String =
+        prefs.getString("int_access_$accountId", "") ?: ""
+
+    fun getIntegrationRefreshToken(accountId: String): String =
+        prefs.getString("int_refresh_$accountId", "") ?: ""
+
+    fun clearIntegrationTokens(accountId: String) {
+        prefs.edit()
+            .remove("int_access_$accountId")
+            .remove("int_refresh_$accountId")
+            .apply()
+    }
+
+    fun getIntegrationClientId(providerKey: String): String =
+        prefs.getString("int_client_id_$providerKey", "") ?: ""
+
+    fun setIntegrationClientId(providerKey: String, clientId: String) {
+        prefs.edit().putString("int_client_id_$providerKey", clientId.trim()).apply()
+    }
+
     fun wipeAllSecrets() {
         prefs.edit().clear().apply()
     }

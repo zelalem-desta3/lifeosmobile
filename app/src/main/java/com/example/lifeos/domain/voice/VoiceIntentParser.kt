@@ -17,6 +17,7 @@ object VoiceIntentParser {
         listOf("prediction", "predictive", "forecast") to "predictions",
         listOf("achievement", "xp", "challenge", "badge") to "achievements",
         listOf("system health", "diagnostics") to "system_health",
+        listOf("email", "inbox", "gmail", "outlook", "connected account") to "integrations_center",
         listOf("device", "integrations", "calendar sync") to "device_integrations",
         listOf("agent", "orchestrator", "council") to "agents",
         listOf("planner", "tasks", "todo") to "planner",

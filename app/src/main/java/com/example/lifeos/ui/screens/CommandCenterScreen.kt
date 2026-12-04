@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -44,6 +46,7 @@ import com.example.lifeos.domain.AnalyticsTimeframe
 import com.example.lifeos.domain.CommandCenterWidgetId
 import com.example.lifeos.domain.LifeXFeatureFlag
 import com.example.lifeos.domain.computeAnalyticsDashboard
+import com.example.lifeos.domain.integrations.EmailIntelligenceEngine
 import com.example.lifeos.domain.isHabitDueOnDate
 import com.example.lifeos.domain.isOverdue
 import com.example.lifeos.domain.outcomePercent
@@ -119,6 +122,9 @@ fun CommandCenterScreen(
     val emergencyKilled by vm.automationEmergencyDisabled.collectAsStateWithLifecycle()
     val autonomyState by vm.autonomyState.collectAsStateWithLifecycle()
     val executionOutcomes by vm.executionOutcomes.collectAsStateWithLifecycle()
+    val emailMessages by vm.emailMessages.collectAsStateWithLifecycle()
+    val timeBlocks by vm.timeBlocks.collectAsStateWithLifecycle()
+    val externalEvents by vm.externalCalendarEvents.collectAsStateWithLifecycle()
     val outcomeSummary = remember(executionOutcomes) { vm.summarizeOutcomeLearning() }
     var showCustomize by remember { mutableStateOf(false) }
 
@@ -398,6 +404,75 @@ fun CommandCenterScreen(
                                     )
                                     QuietBtn("Timer", icon = Icons.Outlined.Timer, onClick = { onNavigate(Route.FocusTimer) }, testTag = "cc_timer_open_btn")
                                 }
+                            }
+                        }
+                    }
+
+                    CommandCenterWidgetId.EMAIL_TRIAGE -> {
+                        val activeEmails = remember(emailMessages) { emailMessages.filter { !it.archived } }
+                        val importantEmails = remember(activeEmails) { activeEmails.filter { it.isImportant } }
+                        val unansweredCount = remember(activeEmails) { activeEmails.count { it.unansweredNeedsReply } }
+                        LifeosCard(
+                            accentBorder = if (unansweredCount > 0) c.warn else c.line,
+                            stripeColor = if (importantEmails.isNotEmpty()) c.warn else c.info,
+                            testTag = "cc_widget_EMAIL_TRIAGE",
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Outlined.Email, contentDescription = "Email Triage", tint = c.accent)
+                                    Eyebrow("EMAIL INTELLIGENCE & BRIEFINGS")
+                                }
+                                StatusPill(
+                                    label = if (unansweredCount > 0) "$unansweredCount need reply" else "${importantEmails.size} important",
+                                    tone = if (unansweredCount > 0) "warn" else "info",
+                                )
+                            }
+                            if (importantEmails.isNotEmpty()) {
+                                val topEmail = importantEmails.first()
+                                Text(topEmail.subject, style = MaterialTheme.typography.titleSmall, color = c.text)
+                                MutedText("From ${topEmail.senderName.ifBlank { topEmail.senderEmail }} · Score ${topEmail.importanceScore}")
+                            } else {
+                                MutedText("No urgent triaged emails right now. Connect Gmail/Outlook or paste email text to extract deadlines & tasks.")
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SecondaryBtn("Open Email Hub", icon = Icons.Outlined.Email, onClick = { onNavigate(Route.IntegrationsCenter) }, testTag = "cc_open_integrations_btn")
+                            }
+                        }
+                    }
+
+                    CommandCenterWidgetId.TIME_BLOCKS -> {
+                        val todayBlocks = remember(timeBlocks, today) { timeBlocks.filter { it.dateKey == today } }
+                        val todayEvents = remember(externalEvents, today) { externalEvents.filter { it.dateKey == today } }
+                        val conflicts = remember(today, tasks, timeBlocks, externalEvents) {
+                            EmailIntelligenceEngine.detectScheduleConflicts(today, tasks, timeBlocks, externalEvents)
+                        }
+                        LifeosCard(
+                            accentBorder = if (conflicts.isNotEmpty()) c.warn else c.line,
+                            stripeColor = if (conflicts.isNotEmpty()) c.warn else c.accent,
+                            testTag = "cc_widget_TIME_BLOCKS",
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Outlined.CalendarMonth, contentDescription = "Time Blocks", tint = c.accent)
+                                    Eyebrow("CALENDAR EVENTS & 90M BLOCKS")
+                                }
+                                StatusPill(
+                                    label = if (conflicts.isNotEmpty()) "${conflicts.size} conflict(s)" else "${todayBlocks.size} blocks · ${todayEvents.size} events",
+                                    tone = if (conflicts.isNotEmpty()) "warn" else "accent",
+                                )
+                            }
+                            if (todayBlocks.isNotEmpty()) {
+                                todayBlocks.take(2).forEach { blk ->
+                                    MutedText("• ${blk.startHour.toString().padStart(2, '0')}:00 ${blk.title} (${blk.durationMinutes}m)")
+                                }
+                            } else {
+                                MutedText("No 90m Ultradian blocks scheduled for today yet.")
+                            }
+                            if (conflicts.isNotEmpty()) {
+                                Text("Conflict: ${conflicts.first().itemA} ↔ ${conflicts.first().itemB}", style = MaterialTheme.typography.bodySmall, color = c.warn)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SecondaryBtn("Calendar & Blocks", icon = Icons.Outlined.CalendarMonth, onClick = { onNavigate(Route.Calendar) }, testTag = "cc_open_calendar_blocks_btn")
                             }
                         }
                     }

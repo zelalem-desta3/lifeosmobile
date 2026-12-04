@@ -101,6 +101,7 @@ import com.example.lifeos.ui.screens.GoalFormScreen
 import com.example.lifeos.ui.screens.GoalsScreen
 import com.example.lifeos.ui.screens.HabitsScreen
 import com.example.lifeos.ui.screens.InsightsScreen
+import com.example.lifeos.ui.screens.IntegrationsCenterScreen
 import com.example.lifeos.ui.screens.KnowledgeGraphScreen
 import com.example.lifeos.ui.screens.LibraryListScreen
 import com.example.lifeos.ui.screens.LifeTimelineScreen
@@ -216,15 +217,20 @@ class MainActivity : FragmentActivity() {
             }
             if (!code.isNullOrBlank()) {
                 lifecycleScope.launch {
-                    vm.exchangeOauthCode(code)
-                        .onSuccess { auth ->
-                            val syncMsg = vm.lastSyncSummary.value?.message
-                            vm.showMessage(
-                                if (!syncMsg.isNullOrBlank()) "Signed in via OAuth (${auth.email}). $syncMsg"
-                                else "Signed in via OAuth (${auth.email}).",
-                            )
-                        }
-                        .onFailure { vm.showMessage(it.message ?: "OAuth sign-in failed.") }
+                    if (data.path?.contains("integration") == true) {
+                        val state = data.getQueryParameter("state")
+                        vm.completeIntegrationPkce(code, state)
+                    } else {
+                        vm.exchangeOauthCode(code)
+                            .onSuccess { auth ->
+                                val syncMsg = vm.lastSyncSummary.value?.message
+                                vm.showMessage(
+                                    if (!syncMsg.isNullOrBlank()) "Signed in via OAuth (${auth.email}). $syncMsg"
+                                    else "Signed in via OAuth (${auth.email}).",
+                                )
+                            }
+                            .onFailure { vm.showMessage(it.message ?: "OAuth sign-in failed.") }
+                    }
                 }
             }
         }
@@ -589,6 +595,9 @@ internal fun LifeosAppShell(
                         composable<Route.DeviceIntegrations> {
                             DeviceIntegrationsScreen(vm = vm, onBack = { navController.popBackStack() })
                         }
+                        composable<Route.IntegrationsCenter> {
+                            IntegrationsCenterScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
                         composable<Route.Achievements> {
                             AchievementsScreen(vm = vm, onBack = { navController.popBackStack() })
                         }
@@ -706,6 +715,7 @@ internal fun resolveVoiceRoute(key: String): Route = when (key) {
     "digital_twin" -> Route.DigitalTwin
     "career", "career_learning" -> Route.CareerLearning
     "devices", "device_integrations" -> Route.DeviceIntegrations
+    "integrations_center", "integrations", "email" -> Route.IntegrationsCenter
     "achievements" -> Route.Achievements
     "system_health" -> Route.SystemHealth
     "universe", "personal_universe" -> Route.PersonalUniverse

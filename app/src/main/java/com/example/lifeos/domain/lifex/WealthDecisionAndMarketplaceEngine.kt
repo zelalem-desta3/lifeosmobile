@@ -137,6 +137,21 @@ object AutomationMarketplaceCatalog {
             cooldownMinutes = 120,
             recommendedReason = "Prevents post-milestone stall.",
         ),
+        AutomationTemplateItem(
+            id = "tpl_important_email_triage",
+            title = "Important Email Action Extractor",
+            category = "Communications",
+            description = "Proposes a Planner task and alerts you whenever an urgent or deadline-bearing email arrives.",
+            triggerType = AutomationTriggerType.IMPORTANT_EMAIL_RECEIVED,
+            conditions = listOf(AutomationCondition(AutomationConditionType.PRIORITY_AT_LEAST, "high")),
+            actions = listOf(
+                AutomationAction(AutomationActionType.ANALYZE_EMAIL_AND_PROPOSE, "Review & schedule email action", "", "high"),
+                AutomationAction(AutomationActionType.NOTIFY_USER, "Important Email Triaged", "Review proposed action in Coach or Integrations Center."),
+            ),
+            requireApproval = true,
+            cooldownMinutes = 30,
+            recommendedReason = "Turns urgent inbox threads into verified actions without clutter.",
+        ),
     )
 }
 

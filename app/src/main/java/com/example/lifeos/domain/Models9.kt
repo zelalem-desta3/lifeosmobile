@@ -271,6 +271,7 @@ enum class AutomationTriggerType(val label: String) {
     NEW_FINANCIAL_TRANSACTION("New financial transaction"),
     DAILY_SCHEDULE_REACHED("Daily schedule reached"),
     WEEKLY_REVIEW_SCHEDULED("Weekly review scheduled"),
+    IMPORTANT_EMAIL_RECEIVED("Important email received"),
 }
 
 @Serializable
@@ -294,6 +295,7 @@ enum class AutomationActionType(val label: String) {
     CREATE_AI_BRIEFING("Create AI briefing"),
     TRIGGER_HABIT_RECOVERY("Trigger approved habit recovery"),
     NOTIFY_USER("Notify user"),
+    ANALYZE_EMAIL_AND_PROPOSE("Analyze email & propose task"),
 }
 
 @Serializable

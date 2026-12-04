@@ -45,6 +45,7 @@ sealed interface Route {
     @Serializable data object DigitalTwin : Route
     @Serializable data object CareerLearning : Route
     @Serializable data object DeviceIntegrations : Route
+    @Serializable data object IntegrationsCenter : Route
     @Serializable data object Achievements : Route
     @Serializable data object SystemHealth : Route
 

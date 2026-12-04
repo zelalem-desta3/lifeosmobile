@@ -121,16 +121,17 @@ internal fun CoachProviderConfigDialog(
 ) {
     val c = LocalLifeosColors.current
     val scope = rememberCoroutineScope()
-    val customProv = aiPrefs.providers.firstOrNull { it.id == "openai_custom" } ?: AiProviderConfig(
-        id = "openai_custom",
-        type = AiProviderType.OPENAI_COMPATIBLE,
-        displayName = "OpenAI-Compatible / Local LLM",
-        baseUrl = "https://api.openai.com/v1",
-        model = "gpt-4o-mini",
+    var targetProviderId by remember { mutableStateOf("openai_custom") }
+    val customProv = aiPrefs.providers.firstOrNull { it.id == targetProviderId } ?: AiProviderConfig(
+        id = targetProviderId,
+        type = if (targetProviderId == "anthropic_claude") AiProviderType.ANTHROPIC else AiProviderType.OPENAI_COMPATIBLE,
+        displayName = if (targetProviderId == "anthropic_claude") "Anthropic Claude" else "OpenAI-Compatible / Local LLM",
+        baseUrl = if (targetProviderId == "anthropic_claude") "https://api.anthropic.com/v1" else "https://api.openai.com/v1",
+        model = if (targetProviderId == "anthropic_claude") "claude-3-5-haiku-latest" else "gpt-4o-mini",
     )
-    var baseUrlInput by remember(customProv) { mutableStateOf(customProv.baseUrl) }
-    var modelInput by remember(customProv) { mutableStateOf(customProv.model) }
-    var apiKeyInput by remember { mutableStateOf("") }
+    var baseUrlInput by remember(targetProviderId, customProv) { mutableStateOf(customProv.baseUrl) }
+    var modelInput by remember(targetProviderId, customProv) { mutableStateOf(customProv.model) }
+    var apiKeyInput by remember(targetProviderId) { mutableStateOf("") }
     var fallbackEnabled by remember(aiPrefs) { mutableStateOf(aiPrefs.enableFallbackChain) }
     var toolCallingEnabled by remember(aiPrefs) { mutableStateOf(aiPrefs.enableStructuredToolCalling) }
     var testStatus by remember { mutableStateOf<String?>(null) }
@@ -138,10 +139,14 @@ internal fun CoachProviderConfigDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = c.surfaceElevated,
-        title = { Text("Configure AI Platform & OpenAI Endpoint", style = MaterialTheme.typography.titleLarge, color = c.text) },
+        title = { Text("Configure AI Platform & Providers", style = MaterialTheme.typography.titleLarge, color = c.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LifeosTextField(baseUrlInput, { baseUrlInput = it }, "OpenAI-Compatible Base URL", testTag = "coach_provider_baseurl_input")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChipPill("OpenAI / Local", targetProviderId == "openai_custom", { targetProviderId = "openai_custom" })
+                    FilterChipPill("Anthropic Claude", targetProviderId == "anthropic_claude", { targetProviderId = "anthropic_claude" })
+                }
+                LifeosTextField(baseUrlInput, { baseUrlInput = it }, "Provider Base URL", testTag = "coach_provider_baseurl_input")
                 LifeosTextField(modelInput, { modelInput = it }, "Model Name", testTag = "coach_provider_model_input")
                 LifeosTextField(apiKeyInput, { apiKeyInput = it }, "Provider API Key (optional for local Ollama)", isPassword = true, testTag = "coach_provider_apikey_input")
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -171,8 +176,13 @@ internal fun CoachProviderConfigDialog(
                 onClick = {
                     scope.launch {
                         if (apiKeyInput.isNotBlank()) vm.saveCustomProviderApiKey(customProv.id, apiKeyInput)
-                        val updatedList = aiPrefs.providers.map { p ->
-                            if (p.id == customProv.id) p.copy(baseUrl = baseUrlInput.trim(), model = modelInput.trim(), enabled = true) else p
+                        val hasExisting = aiPrefs.providers.any { it.id == customProv.id }
+                        val updatedList = if (hasExisting) {
+                            aiPrefs.providers.map { p ->
+                                if (p.id == customProv.id) p.copy(baseUrl = baseUrlInput.trim(), model = modelInput.trim(), enabled = true) else p
+                            }
+                        } else {
+                            aiPrefs.providers + customProv.copy(baseUrl = baseUrlInput.trim(), model = modelInput.trim(), enabled = true)
                         }
                         vm.saveAiPlatformPrefs(
                             aiPrefs.copy(

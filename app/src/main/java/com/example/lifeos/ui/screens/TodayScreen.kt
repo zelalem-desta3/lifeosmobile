@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Flag
@@ -107,6 +108,10 @@ fun TodayScreen(
     val unlockedAchievements by vm.unlockedAchievements.collectAsStateWithLifecycle()
     val skillProgress by vm.skillNodeProgress.collectAsStateWithLifecycle()
     val wellbeing by vm.wellbeingEntries.collectAsStateWithLifecycle()
+    val emailMessages by vm.emailMessages.collectAsStateWithLifecycle()
+    val timeBlocks by vm.timeBlocks.collectAsStateWithLifecycle()
+    val externalEvents by vm.externalCalendarEvents.collectAsStateWithLifecycle()
+    val bookProgressList by vm.bookProgressList.collectAsStateWithLifecycle()
     val timerState by FocusTimerManager.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { FocusTimerManager.syncFromDisk(context) }
@@ -491,6 +496,29 @@ fun TodayScreen(
                         onOpenAgents = { onNavigate(Route.AgentOrchestrator) },
                         onOpenMissionControl = { onNavigate(Route.AiMissionControl) },
                     )
+                    val unansweredEmails = remember(emailMessages) { emailMessages.count { !it.archived && it.unansweredNeedsReply } }
+                    val todayBlocksCount = remember(timeBlocks, todayKey) { timeBlocks.count { it.dateKey == todayKey } }
+                    val todayEventsCount = remember(externalEvents, todayKey) { externalEvents.count { it.dateKey == todayKey } }
+                    val readMinsToday = remember(bookProgressList, todayKey) {
+                        bookProgressList.filter { it.lastReadDateKey == todayKey }.sumOf { it.minutesReadToday }
+                    }
+                    if (unansweredEmails > 0 || todayBlocksCount > 0 || todayEventsCount > 0 || readMinsToday > 0) {
+                        LifeosCard(stripeColor = c.info, testTag = "today_exec_comms_card") {
+                            Eyebrow("DAILY COMMS · BLOCKS · READING")
+                            MutedText(
+                                listOfNotNull(
+                                    if (unansweredEmails > 0) "$unansweredEmails email(s) awaiting reply" else null,
+                                    if (todayBlocksCount > 0 || todayEventsCount > 0) "$todayBlocksCount time block(s) · $todayEventsCount ext. event(s)" else null,
+                                    if (readMinsToday > 0) "${readMinsToday}m reading today" else null,
+                                ).joinToString(" · "),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                QuietBtn("Email Hub", icon = Icons.Outlined.Email, onClick = { onNavigate(Route.IntegrationsCenter) }, testTag = "today_open_integrations")
+                                QuietBtn("Blocks", icon = Icons.Outlined.CalendarMonth, onClick = { onNavigate(Route.Calendar) }, testTag = "today_open_blocks")
+                                QuietBtn("Library", icon = Icons.Outlined.MenuBook, onClick = { onNavigate(Route.LibraryList) }, testTag = "today_open_library")
+                            }
+                        }
+                    }
                 }
 
                 TodayWidgetId.UPCOMING_AGENDA -> {

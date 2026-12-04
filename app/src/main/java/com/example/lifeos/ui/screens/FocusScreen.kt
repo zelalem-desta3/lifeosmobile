@@ -103,6 +103,7 @@ fun FocusScreen(
     val audioPrefs by vm.audioPrefs.collectAsStateWithLifecycle()
     val featureFlags by vm.featureFlagsX.collectAsStateWithLifecycle()
     val roomConfig by vm.focusRoomConfig.collectAsStateWithLifecycle()
+    val timeBlocks by vm.timeBlocks.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { FocusTimerManager.syncFromDisk(context) }
 
@@ -155,6 +156,10 @@ fun FocusScreen(
     }
     val focusTotalMins = remember(sessions) { sessions.sumOf { it.fields["minutes"]?.toIntOrNull() ?: 0 } }
     val avgMins = if (sessions.isNotEmpty()) focusTotalMins / sessions.size else 0
+    val openTodayBlocks = remember(timeBlocks, todayKey) {
+        timeBlocks.filter { it.dateKey == todayKey && !it.completed }
+    }
+    var selectedBlockId by remember { mutableStateOf<String?>(null) }
 
     var hasNotifPerm by remember { mutableStateOf(ReminderScheduler.hasNotificationPermission(context)) }
     var ignoringBattery by remember { mutableStateOf(ReminderScheduler.isIgnoringBatteryOptimizations(context)) }
@@ -242,6 +247,52 @@ fun FocusScreen(
                             testTag = "focus_room_breathing_toggle",
                         )
                     }
+                }
+            }
+
+            LifeosCard(accentBorder = c.accent, stripeColor = c.accent, testTag = "focus_ultradian_card") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Eyebrow("90M ULTRADIAN PROTOCOL")
+                        Text("90m Deep Work + 20m Recovery Cycle", style = MaterialTheme.typography.titleMedium, color = c.text)
+                        MutedText("Matches human ultradian attention rhythm for sustained deep cognitive output.")
+                    }
+                    StatusPill("90m + 20m", "accent")
+                }
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryBtn(
+                        label = "Launch 90m Ultradian",
+                        icon = Icons.Outlined.PlayArrow,
+                        onClick = {
+                            if (!timerState.isRunning) {
+                                customMinutesText = "90"
+                                FocusTimerManager.setDurationMinutes(context, 90)
+                                val nextIntention = intentionDraft.ifBlank { "90m Ultradian Deep Work" }
+                                intentionDraft = nextIntention
+                                FocusTimerManager.updateMeta(context, nextIntention, noteDraft, linkedGoalId)
+                                FocusTimerManager.startOrResume(context)
+                                vm.showMessage("Started 90m Ultradian Deep Work sprint.")
+                            } else {
+                                vm.showMessage("A focus timer is already running.")
+                            }
+                        },
+                        testTag = "focus_ultradian_launch_btn",
+                    )
+                    SecondaryBtn(
+                        label = "20m Recovery",
+                        icon = Icons.Outlined.Timer,
+                        onClick = {
+                            if (!timerState.isRunning) {
+                                customMinutesText = "20"
+                                FocusTimerManager.setDurationMinutes(context, 20)
+                                val nextIntention = "20m Ultradian Recovery"
+                                intentionDraft = nextIntention
+                                FocusTimerManager.updateMeta(context, nextIntention, noteDraft, null)
+                                FocusTimerManager.startOrResume(context)
+                            }
+                        },
+                        testTag = "focus_ultradian_recovery_btn",
+                    )
                 }
             }
 
@@ -396,6 +447,27 @@ fun FocusScreen(
                     }
                 }
 
+                if (openTodayBlocks.isNotEmpty()) {
+                    Text("Link today's Time Block (completes on Finish)", style = MaterialTheme.typography.labelMedium, color = c.sub)
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChipPill("None", selectedBlockId == null, { selectedBlockId = null })
+                        openTodayBlocks.forEach { blk ->
+                            FilterChipPill(
+                                label = "${blk.startHour.toString().padStart(2, '0')}:00 ${blk.title.take(18)}",
+                                selected = selectedBlockId == blk.id,
+                                onClick = {
+                                    selectedBlockId = blk.id
+                                    if (intentionDraft.isBlank()) {
+                                        intentionDraft = blk.title
+                                        FocusTimerManager.updateMeta(context, blk.title, noteDraft, blk.linkedGoalId ?: linkedGoalId)
+                                    }
+                                },
+                                testTag = "focus_link_block_${blk.id}",
+                            )
+                        }
+                    }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryBtn(
                         label = when {
@@ -409,7 +481,21 @@ fun FocusScreen(
                         testTag = "focus_start_pause_btn",
                     )
                     SecondaryBtn("Reset", icon = Icons.Outlined.RestartAlt, onClick = { FocusTimerManager.reset(context) }, testTag = "focus_reset_btn")
-                    SecondaryBtn("Finish", icon = Icons.Outlined.CheckCircle, onClick = { FocusTimerManager.finishAndLogNow(context) }, testTag = "focus_log_now_btn")
+                    SecondaryBtn(
+                        label = "Finish",
+                        icon = Icons.Outlined.CheckCircle,
+                        onClick = {
+                            val elapsedMins = ((timerState.totalSeconds - timerState.remainingSeconds) / 60).coerceAtLeast(1)
+                            FocusTimerManager.finishAndLogNow(context)
+                            selectedBlockId?.let { bid ->
+                                openTodayBlocks.firstOrNull { it.id == bid }?.let { blk ->
+                                    scope.launch { vm.completeTimeBlock(blk, elapsedMins) }
+                                }
+                                selectedBlockId = null
+                            }
+                        },
+                        testTag = "focus_log_now_btn",
+                    )
                 }
             }
 

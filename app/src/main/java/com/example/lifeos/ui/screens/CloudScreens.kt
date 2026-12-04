@@ -15,11 +15,15 @@ import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.lifeos.data.remote.CloudSessionInfo
 import com.example.lifeos.data.remote.OAuthProviderInfo
 import com.example.lifeos.ui.components.DangerBtn
 import com.example.lifeos.ui.components.EmptyState
@@ -84,6 +89,10 @@ fun AccountScreen(
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var providers by remember { mutableStateOf<List<OAuthProviderInfo>>(emptyList()) }
+    var activeSessions by remember { mutableStateOf<List<CloudSessionInfo>>(emptyList()) }
+    var sessionsError by remember { mutableStateOf<String?>(null) }
+    var loadingSessions by remember { mutableStateOf(false) }
+    var showDeleteAccountConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(serverUrl) {
         providers = vm.fetchOauthProviders()
@@ -172,13 +181,109 @@ fun AccountScreen(
                         )
                     }
                 }
+
+                LifeosCard(stripeColor = c.info, testTag = "account_sessions_card") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Icon(Icons.Outlined.Security, contentDescription = "Active Sessions", tint = c.info)
+                            Eyebrow("ACTIVE CLOUD SESSIONS")
+                        }
+                        SecondaryBtn(
+                            label = if (loadingSessions) "Loading…" else "Refresh Sessions",
+                            icon = Icons.Outlined.Refresh,
+                            enabled = !loadingSessions,
+                            onClick = {
+                                loadingSessions = true
+                                sessionsError = null
+                                scope.launch {
+                                    vm.fetchCloudSessions()
+                                        .onSuccess { activeSessions = it }
+                                        .onFailure { sessionsError = it.message ?: "Sessions endpoint unavailable." }
+                                    loadingSessions = false
+                                }
+                            },
+                            testTag = "account_sessions_refresh_btn",
+                        )
+                    }
+                    sessionsError?.let { err -> MutedText(err) }
+                    if (activeSessions.isEmpty() && sessionsError == null) {
+                        MutedText("Tap Refresh Sessions to inspect active signed-in devices or revoke tokens remotely.")
+                    } else {
+                        activeSessions.forEach { sess ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = sess.device + if (sess.current) " (This Device)" else "",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = c.text,
+                                    )
+                                    MutedText(listOfNotNull(sess.ip.takeIf { it.isNotBlank() }, sess.lastUsedAt.takeIf { it.isNotBlank() }).joinToString(" · ").ifBlank { sess.id })
+                                }
+                                if (!sess.current) {
+                                    DangerBtn(
+                                        label = "Revoke",
+                                        onClick = {
+                                            scope.launch {
+                                                vm.revokeCloudSession(sess.id)
+                                                    .onSuccess { activeSessions = activeSessions.filterNot { it.id == sess.id } }
+                                                    .onFailure { sessionsError = it.message }
+                                            }
+                                        },
+                                        testTag = "account_revoke_session_${sess.id}",
+                                    )
+                                } else {
+                                    StatusPill("Current", "accent")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                LifeosCard(accentBorder = c.bad, stripeColor = c.bad, testTag = "account_delete_card") {
+                    Eyebrow("CLOUD ACCOUNT SECURITY", color = c.badText)
+                    MutedText("Permanently delete your remote cloud account and server tokens. Your local SQLite records stay intact unless you wipe them in Settings.")
+                    DangerBtn(
+                        label = "Delete Cloud Account",
+                        onClick = { showDeleteAccountConfirm = true },
+                        testTag = "account_delete_btn",
+                    )
+                }
+            }
+
+            if (showDeleteAccountConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showDeleteAccountConfirm = false },
+                    containerColor = c.surface,
+                    title = { Text("Delete Cloud Account?", color = c.text) },
+                    text = {
+                        Text(
+                            "This removes your account and synced cloud data from $serverUrl. Local SQLite data on this device will be preserved.",
+                            color = c.sub,
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                showDeleteAccountConfirm = false
+                                scope.launch {
+                                    vm.deleteCloudAccount()
+                                        .onFailure { vm.showMessage(it.message ?: "Cloud account deletion failed.") }
+                                }
+                            },
+                            modifier = Modifier.testTag("account_delete_confirm_btn"),
+                        ) { Text("Delete Account", color = c.badText) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDeleteAccountConfirm = false }) { Text("Cancel", color = c.muted) }
+                    },
+                )
             }
 
             if (sessionEmail.isBlank()) {
                 LifeosCard {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChipPill("Sign in", !isRegister, { isRegister = false; statusMsg = null }, testTag = "account_tab_login")
-                        FilterChipPill("Create account", isRegister, { isRegister = true; statusMsg = null }, testTag = "account_tab_register")
+                        FilterChipPill("Sign in", !isRegister, { isRegister = false; requiresMfa = false; statusMsg = null }, testTag = "account_tab_login")
+                        FilterChipPill("Create account", isRegister, { isRegister = true; requiresMfa = false; statusMsg = null }, testTag = "account_tab_register")
                     }
 
                     if (requiresMfa) {
@@ -192,7 +297,7 @@ fun AccountScreen(
                                     vm.verifyMfa(mfaCode)
                                         .onSuccess {
                                             requiresMfa = false
-                                            statusMsg = "Signed in."
+                                            statusMsg = vm.lastSyncSummary.value?.message ?: "Signed in & merged."
                                         }
                                         .onFailure { statusMsg = it.message }
                                     busy = false

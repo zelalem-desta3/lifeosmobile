@@ -59,6 +59,12 @@ data class TaskItem(
     val completedAt: Long? = null,
     val scheduledStartHour: Int? = null, // 0..23 optional slot
     val isManualSchedule: Boolean = false,
+    val subtasks: List<SubTaskItem> = emptyList(),
+    val dependsOnTaskIds: List<String> = emptyList(),
+    val recurrence: String = "none", // none | daily | weekdays | weekly | monthly
+    val actualMinutes: Int? = null,
+    val contextTag: String = "",
+    val notes: String = "",
 )
 
 @Serializable
@@ -211,6 +217,15 @@ data class WorkspaceRecord(
 )
 
 @Serializable
+data class BookHighlight(
+    val id: String,
+    val chapterId: String,
+    val excerpt: String,
+    val note: String = "",
+    val createdAt: Long = 0L,
+)
+
+@Serializable
 data class BookProgress(
     val id: String, // bookId
     val createdAt: Long = 0L,
@@ -219,6 +234,14 @@ data class BookProgress(
     val readChapters: List<String> = emptyList(),
     val notes: String? = null,
     val fontSizeLevel: Int = 1, // 0..3 -> A..A+++
+    val status: String = "reading", // want_to_read | reading | completed
+    val bookmarks: List<String> = emptyList(),
+    val highlights: List<BookHighlight> = emptyList(),
+    val lineSpacingLevel: Int = 1, // 0..2
+    val readerSurface: String = "theme", // theme | midnight | sepia | paper
+    val dailyGoalMinutes: Int = 20,
+    val minutesReadToday: Int = 0,
+    val lastReadDateKey: String? = null,
 )
 
 // Bundled assets models
@@ -246,6 +269,14 @@ data class Book(
     val fullWords: Int? = null,
     val note: String = "",
     val chapters: List<Chapter> = emptyList(),
+    val category: String = "Personal Development",
+    val difficulty: String = "Intermediate",
+    val rating: Double? = null,
+    val ratingSource: String? = null,
+    val publishedYear: Int? = null,
+    val previewUrl: String? = null,
+    val infoUrl: String? = null,
+    val sourceProvider: String = "LIFEOS Curated",
 )
 
 @Serializable

@@ -1,5 +1,7 @@
 package com.example.lifeos.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,8 +13,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.LibraryAdd
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -24,14 +35,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.lifeos.domain.Book
+import com.example.lifeos.domain.BookHighlight
 import com.example.lifeos.domain.BookProgress
+import com.example.lifeos.domain.FeatureRecord
 import com.example.lifeos.domain.condensedPercent
+import com.example.lifeos.domain.library.CuratedLibraryCatalog
 import com.example.lifeos.domain.readMinutesOf
+import com.example.lifeos.domain.todayDateKey
 import com.example.lifeos.ui.components.EmptyState
 import com.example.lifeos.ui.components.Eyebrow
 import com.example.lifeos.ui.components.FilterChipPill
@@ -40,17 +58,21 @@ import com.example.lifeos.ui.components.LifeosScrollScreen
 import com.example.lifeos.ui.components.LifeosSearchBar
 import com.example.lifeos.ui.components.LifeosTextField
 import com.example.lifeos.ui.components.LifeosTopBar
+import com.example.lifeos.ui.components.MetricTile
 import com.example.lifeos.ui.components.ModuleIconBadge
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
 import com.example.lifeos.ui.components.ProgressBar
+import com.example.lifeos.ui.components.QuietBtn
 import com.example.lifeos.ui.components.SecondaryBtn
+import com.example.lifeos.ui.components.SectionHeader
 import com.example.lifeos.ui.components.StatusPill
 import com.example.lifeos.ui.navigation.Route
 import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.theme.NewsreaderFontFamily
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 @Composable
 fun LibraryListScreen(
@@ -59,13 +81,48 @@ fun LibraryListScreen(
     onBack: () -> Unit,
 ) {
     val c = LocalLifeosColors.current
-    val books = vm.books
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val customBooks by vm.customBooks.collectAsStateWithLifecycle()
+    val books = remember(vm.books, customBooks) { CuratedLibraryCatalog.mergedBooks(vm.books, customBooks) }
     val progressList by vm.bookProgressList.collectAsStateWithLifecycle()
 
     var search by remember { mutableStateOf("") }
-    val filtered = remember(books, search) {
-        books.filter {
-            search.isBlank() || it.title.contains(search, true) || it.author.contains(search, true) || it.tagline.contains(search, true)
+    var selectedCategory by remember { mutableStateOf("All") }
+    var statusTab by remember { mutableStateOf("All") } // All | Reading | Want to Read | Completed | Discover Online
+    var onlineQuery by remember { mutableStateOf("") }
+    var onlineResults by remember { mutableStateOf<List<Book>>(emptyList()) }
+    var onlineSearching by remember { mutableStateOf(false) }
+    var onlineError by remember { mutableStateOf<String?>(null) }
+
+    val todayKey = remember { todayDateKey() }
+    val minutesReadToday = remember(progressList, todayKey) {
+        progressList.filter { it.lastReadDateKey == todayKey }.sumOf { it.minutesReadToday }
+    }
+    val completedBooksCount = remember(books, progressList) {
+        books.count { b ->
+            val bp = progressList.firstOrNull { it.id == b.id }
+            bp?.status == "completed" || (bp != null && b.chapters.isNotEmpty() && bp.readChapters.size >= b.chapters.size)
+        }
+    }
+    val readingCount = remember(progressList) { progressList.count { it.status == "reading" } }
+
+    val filtered = remember(books, progressList, search, selectedCategory, statusTab) {
+        books.filter { book ->
+            val catOk = selectedCategory == "All" || book.category.equals(selectedCategory, ignoreCase = true)
+            val bp = progressList.firstOrNull { it.id == book.id }
+            val statusOk = when (statusTab) {
+                "Reading" -> bp?.status == "reading"
+                "Want to Read" -> bp?.status == "want_to_read"
+                "Completed" -> bp?.status == "completed" || (bp != null && book.chapters.isNotEmpty() && bp.readChapters.size >= book.chapters.size)
+                else -> true
+            }
+            val textOk = search.isBlank() ||
+                book.title.contains(search, true) ||
+                book.author.contains(search, true) ||
+                book.tagline.contains(search, true) ||
+                book.category.contains(search, true)
+            catOk && statusOk && textOk
         }
     }
 
@@ -73,14 +130,14 @@ fun LibraryListScreen(
         containerColor = c.bg,
         topBar = {
             LifeosTopBar(
-                title = "Book Library",
-                subtitle = "${books.size} condensed playbooks & syntheses",
+                title = "LIFEOS Library",
+                subtitle = "${books.size} playbooks & study guides · 12 categories",
                 onBack = onBack,
             )
         },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
-            LifeosCard(accentBorder = c.accentDim) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 860.dp) {
+            LifeosCard(accentBorder = c.accentDim, elevated = true) {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -88,54 +145,148 @@ fun LibraryListScreen(
                 ) {
                     ModuleIconBadge(icon = Icons.Outlined.MenuBook)
                     Column(Modifier.weight(1f)) {
-                        Eyebrow("OFFLINE READING & SYNTHESES")
-                        MutedText("Full condensed playbooks with persistent chapter tracking & notes.")
+                        Eyebrow("KNOWLEDGE LIBRARY & DISCOVERY")
+                        MutedText("12 curated disciplines, Google Books & Open Library discovery, highlights & action links.")
                     }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricTile("Books", "${books.size}", icon = Icons.Outlined.MenuBook, accentColor = c.accent, modifier = Modifier.weight(1f))
+                    MetricTile("Reading", "$readingCount", icon = Icons.Outlined.Timer, accentColor = c.info, modifier = Modifier.weight(1f))
+                    MetricTile("Done", "$completedBooksCount", icon = Icons.Outlined.CheckCircle, accentColor = c.accent, modifier = Modifier.weight(1f))
+                    MetricTile("Today", "${minutesReadToday}m", icon = Icons.Outlined.StarOutline, accentColor = c.warn, modifier = Modifier.weight(1f))
                 }
                 LifeosSearchBar(
                     query = search,
                     onQueryChange = { search = it },
-                    placeholder = "Search books, authors, topics…",
+                    placeholder = "Search books, authors, categories…",
                     testTag = "lib_search_input",
                 )
             }
-            if (filtered.isEmpty()) {
-                EmptyState("No matching books", "Clear your search filter to browse all ${books.size} books.", Icons.Outlined.MenuBook)
-            }
-            filtered.forEach { book ->
-                val bp = progressList.firstOrNull { it.id == book.id }
-                val readCount = bp?.readChapters?.size ?: 0
-                val totalChapters = book.chapters.size.coerceAtLeast(1)
-                val pct = (readCount.toFloat() / totalChapters).coerceIn(0f, 1f)
-                val mins = remember(book.id) { readMinutesOf(book.chapters) }
-                val condPct = remember(book.id) { condensedPercent(book) }
 
-                LifeosCard(
-                    onClick = { onNavigate(Route.BookReader(book.id)) },
-                    stripeColor = when {
-                        readCount >= totalChapters -> c.accent
-                        readCount > 0 -> c.info
-                        else -> null
-                    },
-                    testTag = "book_card_${book.id}",
-                ) {
-                    Row(
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("All", "Reading", "Want to Read", "Completed", "Discover Online").forEach { tab ->
+                    FilterChipPill(tab, statusTab == tab, { statusTab = tab }, testTag = "lib_status_${tab.lowercase().replace(" ", "_")}")
+                }
+            }
+
+            if (statusTab == "Discover Online") {
+                LifeosCard(stripeColor = c.info) {
+                    Eyebrow("GOOGLE BOOKS & OPEN LIBRARY DISCOVERY")
+                    MutedText("Search legal open catalogs & metadata. Add books directly into your personal LIFEOS Library with full Reader notes, highlights & external previews.")
+                    LifeosTextField(
+                        value = onlineQuery,
+                        onValueChange = { onlineQuery = it },
+                        label = "Search title, author, or ISBN",
+                        placeholder = "Designing Data-Intensive Applications",
+                        testTag = "lib_online_query_input",
+                    )
+                    PrimaryBtn(
+                        label = if (onlineSearching) "Searching…" else "Search Google Books & Open Library",
+                        icon = Icons.Outlined.Search,
+                        enabled = !onlineSearching && onlineQuery.trim().length >= 2,
+                        onClick = {
+                            scope.launch {
+                                onlineSearching = true
+                                onlineError = null
+                                vm.searchBooksOnline(onlineQuery)
+                                    .onSuccess { onlineResults = it }
+                                    .onFailure { onlineError = it.message ?: "Online discovery unavailable." }
+                                onlineSearching = false
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(book.title, style = MaterialTheme.typography.titleMedium, color = c.text)
-                            MutedText("${book.author} · $mins min read")
-                        }
-                        StatusPill(
-                            label = if (book.kind == "condensed") "Condensed${condPct?.let { " $it%" } ?: ""}" else "Notes",
-                            tone = if (readCount == totalChapters) "accent" else "info",
-                        )
+                        testTag = "lib_online_search_btn",
+                    )
+                    onlineError?.let { err ->
+                        Text(err, style = MaterialTheme.typography.bodySmall, color = c.warn)
                     }
-                    MutedText(book.tagline)
-                    ProgressBar(fraction = pct)
-                    MutedText("$readCount/$totalChapters chapters marked read")
+                }
+
+                onlineResults.forEach { book ->
+                    val alreadySaved = books.any { it.id == book.id }
+                    LifeosCard(stripeColor = c.info) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(book.title, style = MaterialTheme.typography.titleMedium, color = c.text)
+                                MutedText("${book.author}${book.publishedYear?.let { " · $it" } ?: ""} · ${book.sourceProvider}")
+                            }
+                            book.rating?.let { r ->
+                                StatusPill("★ $r", "warn")
+                            }
+                        }
+                        MutedText(book.tagline)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PrimaryBtn(
+                                label = if (alreadySaved) "Open in Reader" else "Save to Library",
+                                icon = if (alreadySaved) Icons.Outlined.MenuBook else Icons.Outlined.LibraryAdd,
+                                onClick = {
+                                    scope.launch {
+                                        if (!alreadySaved) vm.saveDiscoveredBook(book)
+                                        onNavigate(Route.BookReader(book.id))
+                                    }
+                                },
+                            )
+                            (book.previewUrl ?: book.infoUrl)?.let { link ->
+                                SecondaryBtn(
+                                    label = "Legal Preview",
+                                    icon = Icons.Outlined.OpenInBrowser,
+                                    onClick = {
+                                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChipPill("All", selectedCategory == "All", { selectedCategory = "All" }, testTag = "lib_cat_all")
+                    CuratedLibraryCatalog.categories.forEach { cat ->
+                        FilterChipPill(cat, selectedCategory == cat, { selectedCategory = cat })
+                    }
+                }
+
+                if (filtered.isEmpty()) {
+                    EmptyState("No matching books", "Clear filters or try Discover Online to search Google Books & Open Library.", Icons.Outlined.MenuBook)
+                }
+                filtered.forEach { book ->
+                    val bp = progressList.firstOrNull { it.id == book.id }
+                    val readCount = bp?.readChapters?.size ?: 0
+                    val totalChapters = book.chapters.size.coerceAtLeast(1)
+                    val pct = (readCount.toFloat() / totalChapters).coerceIn(0f, 1f)
+                    val mins = remember(book.id) { readMinutesOf(book.chapters) }
+                    val condPct = remember(book.id) { condensedPercent(book) }
+
+                    LifeosCard(
+                        onClick = { onNavigate(Route.BookReader(book.id)) },
+                        stripeColor = when {
+                            bp?.status == "completed" || readCount >= totalChapters -> c.accent
+                            readCount > 0 -> c.info
+                            else -> null
+                        },
+                        testTag = "book_card_${book.id}",
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(book.title, style = MaterialTheme.typography.titleMedium, color = c.text)
+                                MutedText("${book.author} · $mins min · ${book.category}")
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                book.rating?.let { r -> StatusPill("★ $r", "warn") }
+                                StatusPill(
+                                    label = if (book.kind == "condensed") "Condensed${condPct?.let { " $it%" } ?: ""}" else book.difficulty,
+                                    tone = if (readCount == totalChapters) "accent" else "info",
+                                )
+                            }
+                        }
+                        MutedText(book.tagline)
+                        ProgressBar(fraction = pct)
+                        MutedText("$readCount/$totalChapters chapters read · Status: ${bp?.status?.replace('_', ' ') ?: "Not started"}")
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -150,8 +301,14 @@ fun BookReaderScreen(
     onBack: () -> Unit,
 ) {
     val c = LocalLifeosColors.current
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val book = remember(bookId) { vm.books.firstOrNull { it.id == bookId } }
+    val customBooks by vm.customBooks.collectAsStateWithLifecycle()
+    val books = remember(vm.books, customBooks) { CuratedLibraryCatalog.mergedBooks(vm.books, customBooks) }
+    val book = remember(bookId, books) {
+        books.firstOrNull { it.id == bookId }
+            ?: CuratedLibraryCatalog.curatedClassics.firstOrNull { it.id == bookId }
+    }
     val progressList by vm.bookProgressList.collectAsStateWithLifecycle()
 
     if (book == null || book.chapters.isEmpty()) {
@@ -168,13 +325,27 @@ fun BookReaderScreen(
     val chapterIdx = book.chapters.indexOfFirst { it.id == activeChapterId }.coerceAtLeast(0)
     val chapter = book.chapters[chapterIdx]
     val isRead = chapter.id in saved.readChapters
+    val isBookmarked = chapter.id in saved.bookmarks
 
     val scaleLabels = listOf("A", "A+", "A++", "A+++")
     val bodySizes = listOf(16.sp, 18.sp, 20.sp, 23.sp)
-    val lineHeights = listOf(25.sp, 28.sp, 31.sp, 35.sp)
+    val lineSpacingMultipliers = listOf(1.35f, 1.55f, 1.8f)
     val sizeLevel = saved.fontSizeLevel.coerceIn(0, 3)
+    val spacingLevel = saved.lineSpacingLevel.coerceIn(0, 2)
+
+    val (paperBg, paperText, paperSub) = when (saved.readerSurface) {
+        "midnight" -> Triple(Color(0xFF060B16), Color(0xFFE5EDF8), Color(0xFF9FB0C7))
+        "sepia" -> Triple(Color(0xFFF3E9D2), Color(0xFF2B2118), Color(0xFF5D4C3A))
+        "paper" -> Triple(Color(0xFFFAF9F5), Color(0xFF1A1D24), Color(0xFF4B5563))
+        else -> Triple(c.surface, c.text, c.sub)
+    }
 
     var noteDraft by remember(book.id, saved.notes) { mutableStateOf(saved.notes ?: "") }
+    var chapterQuery by remember(book.id) { mutableStateOf("") }
+    var highlightExcerpt by remember(book.id, chapter.id) { mutableStateOf("") }
+    var highlightNote by remember(book.id, chapter.id) { mutableStateOf("") }
+    val todayKey = remember { todayDateKey() }
+    val minutesToday = if (saved.lastReadDateKey == todayKey) saved.minutesReadToday else 0
 
     fun saveBp(next: BookProgress) {
         scope.launch { vm.saveBookProgress(next) }
@@ -190,15 +361,15 @@ fun BookReaderScreen(
             )
         },
     ) { padding ->
-        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
+        LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 860.dp) {
             LifeosCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Font size", style = MaterialTheme.typography.labelMedium, color = c.sub)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Font & Spacing", style = MaterialTheme.typography.labelMedium, color = c.sub)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         scaleLabels.forEachIndexed { idx, lbl ->
                             FilterChipPill(
                                 label = lbl,
@@ -209,14 +380,51 @@ fun BookReaderScreen(
                         }
                     }
                 }
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Compact", "Balanced", "Relaxed").forEachIndexed { idx, lbl ->
+                        FilterChipPill("Line: $lbl", spacingLevel == idx, { saveBp(saved.copy(lineSpacingLevel = idx)) })
+                    }
+                    listOf("theme" to "Theme", "midnight" to "Midnight", "sepia" to "Sepia", "paper" to "Paper").forEach { (key, lbl) ->
+                        FilterChipPill(lbl, saved.readerSurface == key, { saveBp(saved.copy(readerSurface = key)) }, testTag = "reader_surface_$key")
+                    }
+                }
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("want_to_read" to "Want to Read", "reading" to "Reading", "completed" to "Completed").forEach { (st, lbl) ->
+                        FilterChipPill(lbl, saved.status == st, { saveBp(saved.copy(status = st)) })
+                    }
+                    FilterChipPill(
+                        label = if (isBookmarked) "Bookmarked ✓" else "Bookmark Ch.",
+                        selected = isBookmarked,
+                        onClick = {
+                            val next = if (isBookmarked) saved.bookmarks - chapter.id else (saved.bookmarks + chapter.id).distinct()
+                            saveBp(saved.copy(bookmarks = next))
+                        },
+                        testTag = "reader_bookmark_btn",
+                    )
+                    FilterChipPill(
+                        label = "+10m Read ($minutesToday/${saved.dailyGoalMinutes}m)",
+                        selected = minutesToday >= saved.dailyGoalMinutes,
+                        onClick = {
+                            saveBp(saved.copy(minutesReadToday = minutesToday + 10, lastReadDateKey = todayKey))
+                            vm.showMessage("Logged +10m reading today.")
+                        },
+                    )
+                }
+                LifeosSearchBar(
+                    query = chapterQuery,
+                    onQueryChange = { chapterQuery = it },
+                    placeholder = "Search inside this chapter…",
+                    testTag = "reader_chapter_search",
+                )
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     book.chapters.forEachIndexed { idx, ch ->
                         val chRead = ch.id in saved.readChapters
+                        val bm = if (ch.id in saved.bookmarks) " ★" else ""
                         FilterChipPill(
-                            label = "${idx + 1}. ${ch.title.take(20)}${if (chRead) " ✓" else ""}",
+                            label = "${idx + 1}. ${ch.title.take(18)}${if (chRead) " ✓" else ""}$bm",
                             selected = ch.id == chapter.id,
                             onClick = { saveBp(saved.copy(chapterId = ch.id)) },
                             testTag = "reader_ch_$idx",
@@ -225,34 +433,59 @@ fun BookReaderScreen(
                 }
             }
 
-            LifeosCard(accentBorder = c.accentDim) {
-                if (!chapter.part.isNullOrBlank()) Eyebrow(chapter.part)
-                Text(
-                    text = chapter.title,
-                    fontFamily = NewsreaderFontFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 24.sp,
-                    lineHeight = 30.sp,
-                    color = c.text,
-                )
-                if (!chapter.tool.isNullOrBlank()) StatusPill(label = "Tool: ${chapter.tool}", tone = "accent")
+            LifeosCard(accentBorder = c.accentDim, backgroundColor = paperBg) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        if (!chapter.part.isNullOrBlank()) Eyebrow(chapter.part)
+                        Text(
+                            text = chapter.title,
+                            fontFamily = NewsreaderFontFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 24.sp,
+                            lineHeight = 30.sp,
+                            color = paperText,
+                        )
+                    }
+                    androidx.compose.material3.Icon(
+                        imageVector = if (isBookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                        contentDescription = "Chapter bookmark status",
+                        tint = if (isBookmarked) c.warn else paperSub,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!chapter.tool.isNullOrBlank()) StatusPill(label = "Tool: ${chapter.tool}", tone = "accent")
+                    StatusPill(label = book.sourceProvider, tone = "info")
+                    (book.previewUrl ?: book.infoUrl)?.let { url ->
+                        QuietBtn("Open Preview", icon = Icons.Outlined.OpenInBrowser, onClick = {
+                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        })
+                    }
+                }
 
                 Spacer(Modifier.height(4.dp))
-                chapter.body.forEach { para ->
-                    Text(
-                        text = para,
-                        fontFamily = NewsreaderFontFamily,
-                        fontSize = bodySizes[sizeLevel],
-                        lineHeight = lineHeights[sizeLevel],
-                        color = c.text,
-                    )
+                val matchingParas = remember(chapter, chapterQuery) {
+                    if (chapterQuery.isBlank()) chapter.body
+                    else chapter.body.filter { it.contains(chapterQuery, ignoreCase = true) }
+                }
+                if (matchingParas.isEmpty()) {
+                    Text("No paragraphs in this chapter match \"$chapterQuery\".", style = MaterialTheme.typography.bodySmall, color = paperSub)
+                } else {
+                    matchingParas.forEach { para ->
+                        Text(
+                            text = para,
+                            fontFamily = NewsreaderFontFamily,
+                            fontSize = bodySizes[sizeLevel],
+                            lineHeight = (bodySizes[sizeLevel].value * lineSpacingMultipliers[spacingLevel]).sp,
+                            color = paperText,
+                        )
+                    }
                 }
 
                 if (chapter.keyIdeas.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     Eyebrow("KEY IDEAS")
                     chapter.keyIdeas.forEach { idea ->
-                        Text("• $idea", style = MaterialTheme.typography.bodyMedium, color = c.sub)
+                        Text("• $idea", style = MaterialTheme.typography.bodyMedium, color = paperSub)
                     }
                 }
 
@@ -281,7 +514,8 @@ fun BookReaderScreen(
                         icon = Icons.Outlined.CheckCircle,
                         onClick = {
                             val nextRead = if (isRead) saved.readChapters - chapter.id else (saved.readChapters + chapter.id).distinct()
-                            saveBp(saved.copy(readChapters = nextRead, chapterId = chapter.id))
+                            val nextStatus = if (nextRead.size >= book.chapters.size) "completed" else "reading"
+                            saveBp(saved.copy(readChapters = nextRead, chapterId = chapter.id, status = nextStatus))
                         },
                         modifier = Modifier.weight(1f),
                         testTag = "reader_mark_read",
@@ -301,7 +535,39 @@ fun BookReaderScreen(
             }
 
             LifeosCard {
-                Eyebrow("YOUR BOOK NOTES")
+                Eyebrow("HIGHLIGHTS & ANNOTATIONS (${saved.highlights.size})")
+                LifeosTextField(highlightExcerpt, { highlightExcerpt = it }, "Highlight quote or insight", testTag = "reader_highlight_input")
+                LifeosTextField(highlightNote, { highlightNote = it }, "Personal annotation (optional)")
+                SecondaryBtn(
+                    label = "Save Highlight",
+                    icon = Icons.Outlined.Add,
+                    enabled = highlightExcerpt.trim().isNotEmpty(),
+                    onClick = {
+                        val hl = BookHighlight(
+                            id = UUID.randomUUID().toString(),
+                            chapterId = chapter.id,
+                            excerpt = highlightExcerpt.trim(),
+                            note = highlightNote.trim(),
+                            createdAt = System.currentTimeMillis(),
+                        )
+                        saveBp(saved.copy(highlights = saved.highlights + hl))
+                        highlightExcerpt = ""
+                        highlightNote = ""
+                        vm.showMessage("Highlight saved.")
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "reader_highlight_add",
+                )
+                saved.highlights.reversed().forEach { hl ->
+                    LifeosCard(backgroundColor = c.surface2, stripeColor = c.warn) {
+                        Text("“${hl.excerpt}”", style = MaterialTheme.typography.bodyMedium, color = c.text)
+                        if (hl.note.isNotBlank()) MutedText("Note: ${hl.note}")
+                    }
+                }
+            }
+
+            LifeosCard {
+                Eyebrow("YOUR BOOK NOTES & ACTIONS")
                 LifeosTextField(
                     value = noteDraft,
                     onValueChange = { noteDraft = it },
@@ -311,14 +577,13 @@ fun BookReaderScreen(
                     minLines = 3,
                     testTag = "reader_notes_input",
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SecondaryBtn(
                         label = "Save notes",
                         onClick = {
                             saveBp(saved.copy(notes = noteDraft))
                             vm.showMessage("Book notes saved.")
                         },
-                        modifier = Modifier.weight(1f),
                         testTag = "reader_notes_save",
                     )
                     SecondaryBtn(
@@ -327,11 +592,44 @@ fun BookReaderScreen(
                         onClick = {
                             scope.launch {
                                 val title = noteDraft.trim().lines().firstOrNull { it.isNotBlank() }?.take(110) ?: "${book.title} takeaway"
-                                vm.addTask(title = title, dueAt = com.example.lifeos.domain.todayDateKey())
+                                vm.addTask(title = title, dueAt = todayKey)
                                 vm.showMessage("Turned note into Planner task.")
                             }
                         },
                         testTag = "reader_notes_to_task",
+                    )
+                    SecondaryBtn(
+                        label = "→ Second Brain",
+                        enabled = noteDraft.trim().isNotEmpty(),
+                        onClick = {
+                            scope.launch {
+                                vm.saveFeatureRecord(
+                                    "knowledge_notes",
+                                    FeatureRecord(
+                                        id = UUID.randomUUID().toString(),
+                                        fields = mapOf(
+                                            "title" to "Book Notes: ${book.title}",
+                                            "body" to noteDraft.trim(),
+                                            "tags" to "book,${book.category.lowercase()}",
+                                        ),
+                                        status = "Captured",
+                                    ),
+                                )
+                                vm.showMessage("Saved takeaway to Second Brain Notes.")
+                            }
+                        },
+                        testTag = "reader_notes_to_brain",
+                    )
+                    QuietBtn(
+                        label = "Review Reminder",
+                        icon = Icons.Outlined.NotificationsActive,
+                        onClick = {
+                            scope.launch {
+                                vm.addReminder("Review highlights: ${book.title}", null, 20, 0, "none", "book", book.id)
+                                vm.showMessage("Scheduled evening review reminder for ${book.title}.")
+                            }
+                        },
+                        testTag = "reader_review_reminder_btn",
                     )
                 }
             }

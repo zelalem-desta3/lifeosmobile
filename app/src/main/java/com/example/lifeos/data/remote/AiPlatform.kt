@@ -124,6 +124,22 @@ class AiPlatformService(
                         if (key.isNotEmpty()) b.addHeader("authorization", "Bearer $key")
                         b.build()
                     }
+                    AiProviderType.ANTHROPIC -> {
+                        val payload = JsonObject(
+                            mapOf(
+                                "model" to JsonPrimitive(config.model.ifBlank { "claude-3-5-haiku-latest" }),
+                                "max_tokens" to JsonPrimitive(12),
+                                "messages" to JsonArray(listOf(JsonObject(mapOf("role" to JsonPrimitive("user"), "content" to JsonPrimitive("Reply OK"))))),
+                            ),
+                        ).toString()
+                        Request.Builder()
+                            .url("$base/messages")
+                            .addHeader("content-type", "application/json")
+                            .addHeader("x-api-key", key)
+                            .addHeader("anthropic-version", "2023-06-01")
+                            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                            .build()
+                    }
                     AiProviderType.LOCAL_DETERMINISTIC -> error("unreachable")
                 }
                 http.newCall(req).execute().use { res ->
@@ -336,6 +352,7 @@ class AiPlatformService(
     ): Result<ProviderOutput> = when (provider.type) {
         AiProviderType.GEMINI -> callGeminiEndpoint(provider, apiKey, systemPrompt, history, userPrompt)
         AiProviderType.OPENAI_COMPATIBLE -> callOpenAiCompatible(provider, apiKey, systemPrompt, history, userPrompt)
+        AiProviderType.ANTHROPIC -> callAnthropicMessages(provider, apiKey, systemPrompt, history, userPrompt)
         AiProviderType.LOCAL_DETERMINISTIC -> buildDeterministicReply(systemPrompt, userPrompt)
     }
 
@@ -479,6 +496,57 @@ class AiPlatformService(
         }
     }
 
+    private suspend fun callAnthropicMessages(
+        provider: AiProviderConfig,
+        apiKey: String,
+        systemPrompt: String,
+        history: List<CoachMessage>,
+        userPrompt: String,
+    ): Result<ProviderOutput> = withContext(Dispatchers.IO) {
+        val base = provider.baseUrl.ifBlank { "https://api.anthropic.com/v1" }.trimEnd('/')
+        val model = provider.model.ifBlank { "claude-3-5-haiku-latest" }
+        val messages = buildList {
+            history.takeLast(8).forEach { m ->
+                add(JsonObject(mapOf("role" to JsonPrimitive(if (m.role == "assistant") "assistant" else "user"), "content" to JsonPrimitive(m.content.take(4000)))))
+            }
+            add(JsonObject(mapOf("role" to JsonPrimitive("user"), "content" to JsonPrimitive(userPrompt.take(4000)))))
+        }
+        val payloadObj = JsonObject(
+            mapOf(
+                "model" to JsonPrimitive(model),
+                "system" to JsonPrimitive(systemPrompt),
+                "messages" to JsonArray(messages),
+                "max_tokens" to JsonPrimitive(provider.maxTokens),
+                "temperature" to JsonPrimitive(provider.temperature),
+            ),
+        )
+        val req = Request.Builder()
+            .url("$base/messages")
+            .addHeader("content-type", "application/json")
+            .addHeader("x-api-key", apiKey.trim())
+            .addHeader("anthropic-version", "2023-06-01")
+            .post(payloadObj.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        runCatching {
+            http.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) throw IllegalStateException("Anthropic HTTP ${res.code}")
+                val root = json.parseToJsonElement(raw).jsonObject
+                val text = root["content"]?.jsonArray
+                    ?.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.content }
+                    ?.joinToString("")?.trim().orEmpty()
+                if (text.isBlank()) throw IllegalStateException("Anthropic returned empty content.")
+                val usage = root["usage"]?.jsonObject
+                val pTok = usage?.get("input_tokens")?.jsonPrimitive?.content?.toIntOrNull()
+                    ?: approxTokens(systemPrompt.length + userPrompt.length)
+                val cTok = usage?.get("output_tokens")?.jsonPrimitive?.content?.toIntOrNull()
+                    ?: approxTokens(text.length)
+                ProviderOutput(text, pTok, cTok)
+            }
+        }
+    }
+
     private suspend fun buildDeterministicReply(
         systemPrompt: String,
         userPrompt: String,
@@ -557,6 +625,7 @@ class AiPlatformService(
     private fun defaultOrConfiguredBaseUrl(config: AiProviderConfig): String = when (config.type) {
         AiProviderType.GEMINI -> config.baseUrl.ifBlank { "https://generativelanguage.googleapis.com/v1beta" }.trimEnd('/')
         AiProviderType.OPENAI_COMPATIBLE -> config.baseUrl.ifBlank { "https://api.openai.com/v1" }.trimEnd('/')
+        AiProviderType.ANTHROPIC -> config.baseUrl.ifBlank { "https://api.anthropic.com/v1" }.trimEnd('/')
         AiProviderType.LOCAL_DETERMINISTIC -> config.baseUrl
     }
 

@@ -42,6 +42,8 @@ object SecondBrainEngine {
         decisions: List<DecisionRecord> = emptyList(),
         reflections: List<DailyReflection> = emptyList(),
         books: List<Book> = emptyList(),
+        emails: List<com.example.lifeos.domain.integrations.EmailMessageRecord> = emptyList(),
+        bookProgressList: List<BookProgress> = emptyList(),
     ): List<SearchResultItem> {
         val qLower = query.trim().lowercase()
         val qTokens = tokenize(query)
@@ -96,7 +98,16 @@ object SecondBrainEngine {
             }
         }
         books.forEach { b ->
-            corpus.add(SearchResultItem(b.id, "book", b.title, "${b.author} — ${b.tagline}".take(160), listOf("library")))
+            corpus.add(SearchResultItem(b.id, "book", b.title, "${b.author} — ${b.tagline}".take(160), listOf("library", b.category)))
+        }
+        bookProgressList.forEach { bp ->
+            val bookTitle = books.firstOrNull { it.id == bp.id }?.title ?: "Library Book"
+            bp.highlights.forEach { hl ->
+                corpus.add(SearchResultItem(hl.id, "highlight", "$bookTitle Highlight", "${hl.excerpt} ${hl.note}".trim().take(180), listOf("highlight")))
+            }
+        }
+        emails.filter { !it.archived }.forEach { em ->
+            corpus.add(SearchResultItem(em.id, "email", em.subject, em.aiSummary.ifBlank { em.snippet }.take(180), listOf(em.category, em.senderEmail)))
         }
 
         return corpus.mapNotNull { item ->

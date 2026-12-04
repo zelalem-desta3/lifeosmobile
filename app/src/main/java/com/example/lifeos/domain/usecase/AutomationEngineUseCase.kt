@@ -398,6 +398,24 @@ class AutomationEngineUseCase(private val repo: LifeosRepository) {
                 )
                 if (posted) "Notified user: $title" else "Logged notification (OS permission/channel off): $title"
             }
+
+            AutomationActionType.ANALYZE_EMAIL_AND_PROPOSE -> {
+                val taskTitle = action.title.ifBlank { "Email Follow-Up: ${event.sourceTitle.ifBlank { "Priority Message" }}" }
+                val prop = AiProposal(
+                    id = "email_prop_${UUID.randomUUID()}",
+                    createdAt = now,
+                    updatedAt = now,
+                    actionType = "CREATE_TASKS",
+                    title = taskTitle,
+                    explanation = event.metadataText.ifBlank { "Extracted from important incoming email (${event.sourceTitle})." },
+                    sourceContext = "Email Intelligence (${wf.name})",
+                    priority = action.priority.ifBlank { event.priority.ifBlank { "high" } },
+                    dueDate = today,
+                    dedupKey = "AUTO_EMAIL_${event.sourceRecordId}_$today",
+                )
+                repo.store.put("ai_proposals", prop.id, prop)
+                "Queued email task proposal \"$taskTitle\""
+            }
         }
     }
 }

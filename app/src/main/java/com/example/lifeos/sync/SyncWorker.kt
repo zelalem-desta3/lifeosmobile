@@ -21,9 +21,11 @@ import com.example.lifeos.data.remote.LifeosApiClient
 import com.example.lifeos.data.security.SecureStorage
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 data class SyncCycleSummary(
@@ -92,11 +94,14 @@ object SyncEngine {
         // Detect first-time account link or account switch so existing local SQLite data merges cleanly
         val currentEmail = api.sessionEmail().trim().lowercase()
         val prevAccount = dao.getMeta("sync.last_account_email")?.trim()?.lowercase().orEmpty()
-        val accountChanged = currentEmail.isNotBlank() && prevAccount != currentEmail
+        val neverSyncedBefore = prevAccount.isBlank() && dao.getMeta("last_sync_pull_ms").isNullOrBlank()
+        val accountChanged = (currentEmail.isNotBlank() && prevAccount != currentEmail) || neverSyncedBefore
         if (accountChanged) {
             dao.upsertMeta(MetaEntity("last_sync_pull_ms", "0"))
             dao.markAllSyncableRecordsDirty()
-            dao.upsertMeta(MetaEntity("sync.last_account_email", currentEmail))
+            if (currentEmail.isNotBlank()) {
+                dao.upsertMeta(MetaEntity("sync.last_account_email", currentEmail))
+            }
         }
 
         val flushedOps = api.flushOfflineQueue()
@@ -128,9 +133,9 @@ object SyncEngine {
                 val id = (obj["id"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: continue
                 val col = (obj["collection"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: continue
                 if (col == "vault") continue
-                val remoteUpdated = ((obj["updatedAt"] ?: obj["updated_at"]) as? JsonPrimitive)?.content?.toLongOrNull() ?: now
-                val remoteCreated = ((obj["createdAt"] ?: obj["created_at"]) as? JsonPrimitive)?.content?.toLongOrNull()
-                val remoteDeleted = ((obj["deletedAt"] ?: obj["deleted_at"]) as? JsonPrimitive)?.content?.toLongOrNull()
+                val remoteUpdated = parseEpochMillis(obj["updatedAt"] ?: obj["updated_at"]) ?: now
+                val remoteCreated = parseEpochMillis(obj["createdAt"] ?: obj["created_at"])
+                val remoteDeleted = parseEpochMillis(obj["deletedAt"] ?: obj["deleted_at"])
                 val remoteRev = (obj["rev"] as? JsonPrimitive)?.content
                 val dataEl = obj["data"] ?: continue
                 val local = existingById[id]
@@ -237,6 +242,11 @@ object SyncEngine {
             pullSucceeded = pullSucceeded,
             errorMessage = combinedError,
         )
+    }
+
+    private fun parseEpochMillis(el: JsonElement?): Long? {
+        val raw = (el as? JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: return null
+        return raw.toLongOrNull() ?: runCatching { Instant.parse(raw).toEpochMilli() }.getOrNull()
     }
 }
 

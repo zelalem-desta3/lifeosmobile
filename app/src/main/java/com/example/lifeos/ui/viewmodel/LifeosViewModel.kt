@@ -178,6 +178,19 @@ import com.example.lifeos.domain.lifex.LifeRpgAndRecoveryEngine
 import com.example.lifeos.domain.lifex.PersonalUniverseEngine
 import com.example.lifeos.domain.lifex.PortableImportBundle
 import com.example.lifeos.domain.lifex.WealthAndDecisionArenaEngine
+import com.example.lifeos.domain.SubTaskItem
+import com.example.lifeos.domain.action.ActionExecutionEngine
+import com.example.lifeos.domain.action.ActionExecutionPlan
+import com.example.lifeos.data.remote.CloudSessionInfo
+import com.example.lifeos.data.remote.PkceOAuthSession
+import com.example.lifeos.domain.integrations.ConnectedAccountRecord
+import com.example.lifeos.domain.integrations.EmailDraftRecord
+import com.example.lifeos.domain.integrations.EmailMessageRecord
+import com.example.lifeos.domain.integrations.ExternalCalendarEvent
+import com.example.lifeos.domain.integrations.IntegrationProvider
+import com.example.lifeos.domain.integrations.IntegrationSyncLog
+import com.example.lifeos.domain.integrations.TimeBlockRecord
+import com.example.lifeos.domain.library.BookDiscoveryClient
 import com.example.lifeos.domain.rankOpenTasks
 import com.example.lifeos.os.LifeosMissionWidgetProvider
 import com.example.lifeos.ui.theme.AccentTheme
@@ -195,6 +208,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.time.LocalDate
 import java.util.UUID
 
 class LifeosViewModel(app: Application) : AndroidViewModel(app) {
@@ -214,6 +228,8 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     private val nine = LifeosNineDelegate(app, repo, deviceService, automationUseCase, voiceUseCase, diagnosticsUseCase)
     private val ten = LifeosTenDelegate(app, repo, toolRegistry, aiPlatform, automationUseCase)
     private val xDelegate = LifeosXDelegate(repo, diagnosticsUseCase)
+    val integrations = LifeosIntegrationsDelegate(repo, automationUseCase)
+    private val bookDiscoveryClient = BookDiscoveryClient()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     val books: List<Book> get() = assets.books
@@ -410,6 +426,29 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     val financeSavings: StateFlow<List<FeatureRecord>> = store.observeList<FeatureRecord>("finance_savings").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val financeDebts: StateFlow<List<FeatureRecord>> = store.observeList<FeatureRecord>("finance_debts").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val financeRecurring: StateFlow<List<FeatureRecord>> = store.observeList<FeatureRecord>("finance_recurring").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // ---- Ultimate Upgrade StateFlows (Connected Accounts, Email, Time Blocks, Discovery, Saved Searches) ----
+    val connectedAccounts: StateFlow<List<ConnectedAccountRecord>> = store.observeList<ConnectedAccountRecord>("connected_accounts")
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val emailMessages: StateFlow<List<EmailMessageRecord>> = store.observeList<EmailMessageRecord>("email_messages")
+        .map { it.sortedByDescending { m -> m.receivedAt } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val emailDrafts: StateFlow<List<EmailDraftRecord>> = store.observeList<EmailDraftRecord>("email_drafts")
+        .map { d -> d.sortedByDescending { it.updatedAt } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val externalCalendarEvents: StateFlow<List<ExternalCalendarEvent>> = store.observeList<ExternalCalendarEvent>("external_calendar_events")
+        .map { it.sortedBy { e -> e.startMillis } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val timeBlocks: StateFlow<List<TimeBlockRecord>> = store.observeList<TimeBlockRecord>("time_blocks")
+        .map { it.sortedBy { b -> b.startHour } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val integrationSyncLogs: StateFlow<List<IntegrationSyncLog>> = store.observeList<IntegrationSyncLog>("integration_sync_logs")
+        .map { it.sortedByDescending { l -> l.createdAt } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val customBooks: StateFlow<List<Book>> = store.observeList<Book>("custom_books")
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val savedSearches: StateFlow<List<FeatureRecord>> = store.observeList<FeatureRecord>("saved_searches")
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _lastReasoningTrace = MutableStateFlow<ReasoningTrace?>(null)
     val lastReasoningTrace: StateFlow<ReasoningTrace?> = _lastReasoningTrace.asStateFlow()
@@ -658,14 +697,66 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- Tasks ----
-    suspend fun addTask(title: String, goalId: String? = null, milestoneId: String? = null, priority: String = "medium", dueAt: String? = null, estimatedMinutes: Int? = null, scheduledStartHour: Int? = null, isManualSchedule: Boolean = false): String {
-        val task = TaskItem(UUID.randomUUID().toString(), title = title.trim(), goalId = goalId?.takeIf { it.isNotBlank() }, milestoneId = milestoneId?.takeIf { it.isNotBlank() }, priority = priority, dueAt = dueAt?.takeIf { it.isNotBlank() }, estimatedMinutes = estimatedMinutes, scheduledStartHour = scheduledStartHour, isManualSchedule = isManualSchedule)
+    suspend fun addTask(
+        title: String,
+        goalId: String? = null,
+        milestoneId: String? = null,
+        priority: String = "medium",
+        dueAt: String? = null,
+        estimatedMinutes: Int? = null,
+        scheduledStartHour: Int? = null,
+        isManualSchedule: Boolean = false,
+        subtasks: List<SubTaskItem> = emptyList(),
+        dependsOnTaskIds: List<String> = emptyList(),
+        recurrence: String = "none",
+        actualMinutes: Int? = null,
+        contextTag: String = "",
+        notes: String = "",
+    ): String {
+        val task = TaskItem(
+            id = UUID.randomUUID().toString(),
+            title = title.trim(),
+            goalId = goalId?.takeIf { it.isNotBlank() },
+            milestoneId = milestoneId?.takeIf { it.isNotBlank() },
+            priority = priority,
+            dueAt = dueAt?.takeIf { it.isNotBlank() },
+            estimatedMinutes = estimatedMinutes,
+            scheduledStartHour = scheduledStartHour,
+            isManualSchedule = isManualSchedule,
+            subtasks = subtasks,
+            dependsOnTaskIds = dependsOnTaskIds.distinct(),
+            recurrence = recurrence.ifBlank { "none" },
+            actualMinutes = actualMinutes,
+            contextTag = contextTag.trim(),
+            notes = notes.trim(),
+        )
         return store.put("tasks", task.id, task)
     }
     suspend fun startTask(task: TaskItem) { store.put("tasks", task.id, task.copy(status = "in_progress"), task.createdAt) }
-    suspend fun completeTask(task: TaskItem) {
+    suspend fun completeTask(task: TaskItem, loggedActualMinutes: Int? = null) {
         val now = System.currentTimeMillis()
-        store.put("tasks", task.id, task.copy(status = "completed", completedAt = now), task.createdAt)
+        val finalActual = loggedActualMinutes ?: task.actualMinutes
+        store.put("tasks", task.id, task.copy(status = "completed", completedAt = now, actualMinutes = finalActual), task.createdAt)
+        val nextDue = ActionExecutionEngine.nextRecurrenceDueDate(task.dueAt, task.recurrence)
+        if (nextDue != null) {
+            val spawned = TaskItem(
+                id = UUID.randomUUID().toString(),
+                title = task.title,
+                goalId = task.goalId,
+                milestoneId = task.milestoneId,
+                priority = task.priority,
+                dueAt = nextDue,
+                estimatedMinutes = task.estimatedMinutes,
+                scheduledStartHour = task.scheduledStartHour,
+                isManualSchedule = task.isManualSchedule,
+                subtasks = task.subtasks.map { it.copy(done = false) },
+                dependsOnTaskIds = emptyList(),
+                recurrence = task.recurrence,
+                contextTag = task.contextTag,
+                notes = task.notes,
+            )
+            store.put("tasks", spawned.id, spawned)
+        }
         val today = todayDateKey(now)
         val doneToday = tasks.value.count { it.status == "completed" && it.completedAt != null && dateKeyFromMillis(it.completedAt) == today } + 1
         if (doneToday >= 3) {
@@ -729,9 +820,136 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
         syncAchievementsNow()
     }
     suspend fun reopenTask(task: TaskItem) { store.put("tasks", task.id, task.copy(status = "not_started", completedAt = null), task.createdAt) }
-    suspend fun updateTask(task: TaskItem, title: String, priority: String, dueAt: String?, goalId: String? = task.goalId, milestoneId: String? = task.milestoneId, estimatedMinutes: Int? = task.estimatedMinutes, scheduledStartHour: Int? = task.scheduledStartHour, isManualSchedule: Boolean = task.isManualSchedule) {
+    suspend fun updateTask(
+        task: TaskItem,
+        title: String,
+        priority: String,
+        dueAt: String?,
+        goalId: String? = task.goalId,
+        milestoneId: String? = task.milestoneId,
+        estimatedMinutes: Int? = task.estimatedMinutes,
+        scheduledStartHour: Int? = task.scheduledStartHour,
+        isManualSchedule: Boolean = task.isManualSchedule,
+        subtasks: List<SubTaskItem> = task.subtasks,
+        dependsOnTaskIds: List<String> = task.dependsOnTaskIds,
+        recurrence: String = task.recurrence,
+        actualMinutes: Int? = task.actualMinutes,
+        contextTag: String = task.contextTag,
+        notes: String = task.notes,
+    ) {
         val clean = title.trim(); if (clean.isEmpty()) return
-        store.put("tasks", task.id, task.copy(title = clean, priority = priority, dueAt = dueAt?.takeIf { it.isNotBlank() }, goalId = goalId?.takeIf { it.isNotBlank() }, milestoneId = milestoneId?.takeIf { it.isNotBlank() }, estimatedMinutes = estimatedMinutes, scheduledStartHour = scheduledStartHour, isManualSchedule = isManualSchedule), task.createdAt)
+        store.put(
+            "tasks",
+            task.id,
+            task.copy(
+                title = clean,
+                priority = priority,
+                dueAt = dueAt?.takeIf { it.isNotBlank() },
+                goalId = goalId?.takeIf { it.isNotBlank() },
+                milestoneId = milestoneId?.takeIf { it.isNotBlank() },
+                estimatedMinutes = estimatedMinutes,
+                scheduledStartHour = scheduledStartHour,
+                isManualSchedule = isManualSchedule,
+                subtasks = subtasks,
+                dependsOnTaskIds = dependsOnTaskIds.distinct().filter { it != task.id },
+                recurrence = recurrence.ifBlank { "none" },
+                actualMinutes = actualMinutes,
+                contextTag = contextTag.trim(),
+                notes = notes.trim(),
+            ),
+            task.createdAt,
+        )
+    }
+    suspend fun toggleTaskSubtask(task: TaskItem, subtaskId: String) {
+        val nextSubs = task.subtasks.map { if (it.id == subtaskId) it.copy(done = !it.done) else it }
+        store.put("tasks", task.id, task.copy(subtasks = nextSubs), task.createdAt)
+    }
+    suspend fun applyActionExecutionPlan(plan: ActionExecutionPlan): String {
+        val base = LocalDate.now()
+        val goalId = createGoal(
+            title = plan.goalTitle,
+            description = "${plan.goalDescription}\n\nAdaptive Rule: ${plan.adaptiveRuleNote}",
+            category = plan.category,
+            priority = "high",
+            motivation = "AI Action Execution Plan",
+            targetDate = plan.targetDateIso,
+            outcome = Outcome(
+                description = "Complete ${plan.tasks.size} planned execution tasks",
+                metric = "tasks",
+                unit = "tasks",
+                targetValue = plan.tasks.size.toDouble().coerceAtLeast(1.0),
+                currentValue = 0.0,
+            ),
+        )
+        val milestoneIds = plan.milestones.map { ms ->
+            addMilestone(goalId, ms.title, base.plusWeeks(ms.weekOffset.toLong()).toString())
+        }
+        var previousTaskId: String? = null
+        plan.tasks.forEachIndexed { idx, spec ->
+            val msId = milestoneIds.getOrNull(spec.milestoneIndex)
+            val createdId = addTask(
+                title = spec.title,
+                goalId = goalId,
+                milestoneId = msId,
+                priority = spec.priority,
+                dueAt = base.plusDays(spec.dayOffset.toLong()).toString(),
+                estimatedMinutes = spec.estimatedMinutes,
+                subtasks = ActionExecutionEngine.buildChecklist(spec.checklist),
+                dependsOnTaskIds = if (idx == 2 && previousTaskId != null) listOf(previousTaskId!!) else emptyList(),
+                contextTag = spec.contextTag,
+            )
+            previousTaskId = createdId
+        }
+        plan.practiceProjects.forEach { proj ->
+            val rec = FeatureRecord(
+                id = UUID.randomUUID().toString(),
+                fields = mapOf(
+                    "title" to proj.title,
+                    "outcome" to proj.outcome,
+                    "stack" to proj.stackOrFocus,
+                    "goalId" to goalId,
+                ),
+                status = "Planned",
+                subtasks = ActionExecutionEngine.buildChecklist(listOf("Design architecture", "Implement & test", "Ship review")),
+            )
+            store.put("execution_projects", rec.id, rec)
+        }
+        plan.resources.forEach { resTitle ->
+            saveLearningResource(
+                LearningResource(
+                    id = UUID.randomUUID().toString(),
+                    title = resTitle,
+                    kind = "Docs",
+                    relatedSkill = plan.goalTitle,
+                ),
+            )
+        }
+        showMessage("Created goal '${plan.goalTitle}', ${milestoneIds.size} milestones, and ${plan.tasks.size} tasks.")
+        return goalId
+    }
+    suspend fun bulkCompleteTasks(taskIds: List<String>): Int {
+        var count = 0
+        taskIds.forEach { id ->
+            store.get<TaskItem>(id)?.let { t ->
+                if (t.status != "completed") {
+                    completeTask(t)
+                    count++
+                }
+            }
+        }
+        return count
+    }
+    suspend fun bulkRescheduleOverdueTasks(newDueDate: String = todayDateKey()): Int {
+        var count = 0
+        val currentOverdue = tasks.value.filter { it.status != "completed" && it.status != "skipped" && it.status != "cancelled" && it.dueAt != null && it.dueAt.take(10) < newDueDate }
+        currentOverdue.forEach { t ->
+            if (!t.isManualSchedule) {
+                store.put("tasks", t.id, t.copy(dueAt = newDueDate), t.createdAt)
+                count++
+            }
+        }
+        showMessage(if (count > 0) "Rescheduled $count overdue task(s) to $newDueDate." else "No unpinned overdue tasks to reschedule.")
+        return count
     }
     suspend fun deleteTask(id: String) = store.remove(id)
     suspend fun applyReschedule(changes: List<RescheduleChange>): Int {
@@ -1729,4 +1947,149 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
         val score = computeDailyVictoryScore(doneToday, doneHabits, activeHabits, 0, 0).scorePercent
         LifeosMissionWidgetProvider.syncSnapshot(getApplication(), score, topTask)
     }
+
+    // ===================== INTEGRATIONS, LIBRARY DISCOVERY, TIME BLOCKS & CLOUD SECURITY =====================
+
+    fun prepareIntegrationPkce(
+        provider: IntegrationProvider,
+        email: String,
+        clientId: String,
+        displayName: String = "",
+    ): PkceOAuthSession = integrations.preparePkceConnect(provider, email, clientId, displayName)
+
+    suspend fun completeIntegrationPkce(authCode: String, state: String? = null): Result<ConnectedAccountRecord> =
+        integrations.completePkceAuthorization(authCode, state)
+            .onSuccess { showMessage("Connected ${it.provider.label} (${it.email}).") }
+            .onFailure { showMessage(it.message ?: "OAuth authorization failed.") }
+
+    suspend fun connectIntegrationWithToken(
+        provider: IntegrationProvider,
+        email: String,
+        accessToken: String,
+        refreshToken: String = "",
+        selectedFolders: List<String> = listOf("INBOX"),
+        syncIntervalMinutes: Int = 30,
+    ): Result<ConnectedAccountRecord> =
+        integrations.connectWithToken(provider, email, accessToken, refreshToken, selectedFolders, syncIntervalMinutes)
+            .onSuccess { showMessage("Connected ${it.provider.label} (${it.email}).") }
+            .onFailure { showMessage(it.message ?: "Failed to connect account.") }
+
+    suspend fun syncConnectedAccount(acc: ConnectedAccountRecord): IntegrationSyncLog =
+        integrations.syncAccount(acc).also { showMessage(it.message) }
+
+    suspend fun syncAllConnectedAccounts(): Int {
+        val active = connectedAccounts.value.filter { it.status == "CONNECTED" && it.syncEnabled }
+        if (active.isEmpty()) {
+            showMessage("No active connected accounts to sync.")
+            return 0
+        }
+        var newTotal = 0
+        active.forEach { acc -> newTotal += integrations.syncAccount(acc).newCount }
+        showMessage("Synced ${active.size} account(s): $newTotal new item(s).")
+        return newTotal
+    }
+
+    suspend fun revokeConnectedAccount(acc: ConnectedAccountRecord) {
+        integrations.revokeAndDisconnect(acc)
+        showMessage("Revoked ${acc.provider.label} (${acc.email}).")
+    }
+
+    suspend fun deleteConnectedAccount(acc: ConnectedAccountRecord) {
+        integrations.deleteConnectedAccount(acc)
+        showMessage("Removed ${acc.email}.")
+    }
+
+    suspend fun ingestEmailForTriage(sender: String, subject: String, body: String): EmailMessageRecord =
+        integrations.ingestManualEmailForTriage(sender, subject, body)
+            .also { showMessage("Triaged '${it.subject}' (${it.category}, score ${it.importanceScore}).") }
+
+    suspend fun convertEmailToTask(msg: EmailMessageRecord): TaskItem =
+        integrations.convertEmailToTask(msg)
+            .also { showMessage("Created Planner task '${it.title}'.") }
+
+    suspend fun convertEmailToCalendarEvent(msg: EmailMessageRecord): ExternalCalendarEvent =
+        integrations.convertEmailToCalendarEvent(msg)
+            .also { showMessage("Added event '${it.title}' on ${it.dateKey}.") }
+
+    suspend fun archiveEmailMessage(msg: EmailMessageRecord) {
+        integrations.archiveEmail(msg)
+        showMessage("Archived message.")
+    }
+
+    suspend fun saveIntegrationEmailDraft(
+        accountId: String,
+        toEmail: String,
+        subject: String,
+        body: String,
+        replyToMessageId: String? = null,
+    ): EmailDraftRecord =
+        integrations.saveEmailDraft(accountId, toEmail, subject, body, replyToMessageId)
+            .also { showMessage("Saved email draft.") }
+
+    suspend fun sendEmailConfirmed(
+        account: ConnectedAccountRecord,
+        toEmail: String,
+        subject: String,
+        body: String,
+        replyToMessageId: String?,
+        explicitUserConfirmation: Boolean,
+    ): Result<String> =
+        integrations.sendEmailWithConfirmation(account, toEmail, subject, body, replyToMessageId, explicitUserConfirmation)
+            .onSuccess { showMessage(it) }
+            .onFailure { showMessage(it.message ?: "Email send failed.") }
+
+    suspend fun searchBooksOnline(query: String): Result<List<Book>> = bookDiscoveryClient.searchOnline(query)
+
+    suspend fun saveDiscoveredBook(book: Book) {
+        store.put("custom_books", book.id, book)
+        showMessage("Saved '${book.title}' to LIFEOS Library.")
+    }
+
+    suspend fun saveTimeBlock(
+        title: String,
+        dateKey: String,
+        startHour: Int,
+        durationMinutes: Int = 90,
+        linkedTaskId: String? = null,
+        linkedGoalId: String? = null,
+        isUltradian90m: Boolean = durationMinutes == 90,
+    ): TimeBlockRecord =
+        integrations.saveTimeBlock(title, dateKey, startHour, durationMinutes, linkedTaskId, linkedGoalId, isUltradian90m)
+            .also { showMessage("Scheduled ${it.durationMinutes}m block on ${it.dateKey}.") }
+
+    suspend fun completeTimeBlock(block: TimeBlockRecord, actualMinutes: Int) {
+        integrations.completeTimeBlock(block, actualMinutes)
+        showMessage("Completed '${block.title}' (${actualMinutes}m logged).")
+    }
+
+    suspend fun deleteTimeBlock(id: String) = integrations.deleteTimeBlock(id)
+
+    suspend fun saveSavedSearch(label: String, query: String, sourceFilter: String, selectedTag: String?) {
+        val rec = FeatureRecord(
+            id = UUID.randomUUID().toString(),
+            fields = buildMap {
+                put("label", label.trim().ifBlank { query.trim().ifBlank { "All Records" } })
+                put("query", query.trim())
+                put("source", sourceFilter)
+                if (!selectedTag.isNullOrBlank()) put("tag", selectedTag)
+            },
+            status = "Saved",
+        )
+        store.put("saved_searches", rec.id, rec)
+        showMessage("Saved search '${rec.fields["label"]}'.")
+    }
+
+    suspend fun deleteSavedSearch(id: String) = store.remove(id)
+
+    suspend fun fetchCloudSessions(): Result<List<CloudSessionInfo>> = apiClient.listActiveSessions()
+
+    suspend fun revokeCloudSession(sessionId: String): Result<Unit> =
+        apiClient.revokeSession(sessionId).onSuccess { showMessage("Revoked session.") }
+
+    suspend fun deleteCloudAccount(): Result<Unit> =
+        apiClient.deleteCloudAccount().onSuccess {
+            _sessionEmail.value = ""
+            _lastSyncSummary.value = null
+            showMessage("Cloud account deleted. Local SQLite data remains intact on this device.")
+        }
 }

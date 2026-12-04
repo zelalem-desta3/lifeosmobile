@@ -11,28 +11,39 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircleOutline
+import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.lifeos.domain.integrations.EmailIntelligenceEngine
 import com.example.lifeos.domain.isClosedTask
 import com.example.lifeos.domain.isHabitDelayed
 import com.example.lifeos.domain.todayDateKey
+import com.example.lifeos.timer.FocusTimerManager
 import com.example.lifeos.ui.components.DatePickerField
 import com.example.lifeos.ui.components.EmptyState
 import com.example.lifeos.ui.components.Eyebrow
@@ -44,6 +55,7 @@ import com.example.lifeos.ui.components.LifeosTopBar
 import com.example.lifeos.ui.components.MetricTile
 import com.example.lifeos.ui.components.MutedText
 import com.example.lifeos.ui.components.PrimaryBtn
+import com.example.lifeos.ui.components.QuietBtn
 import com.example.lifeos.ui.components.SecondaryBtn
 import com.example.lifeos.ui.components.SectionHeader
 import com.example.lifeos.ui.components.StatusPill
@@ -54,7 +66,10 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
@@ -64,6 +79,7 @@ fun LocalCalendarScreen(
     onBack: () -> Unit,
 ) {
     val c = LocalLifeosColors.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val tasks by vm.tasks.collectAsStateWithLifecycle()
     val goals by vm.goals.collectAsStateWithLifecycle()
@@ -72,12 +88,22 @@ fun LocalCalendarScreen(
     val reminders by vm.reminders.collectAsStateWithLifecycle()
     val reflections by vm.dailyReflections.collectAsStateWithLifecycle()
     val sessionEmail by vm.sessionEmail.collectAsStateWithLifecycle()
+    val timeBlocks by vm.timeBlocks.collectAsStateWithLifecycle()
+    val externalEvents by vm.externalCalendarEvents.collectAsStateWithLifecycle()
 
     val todayKey = remember { todayDateKey() }
     var selectedDate by remember { mutableStateOf(todayKey) }
+    var viewMode by remember { mutableStateOf("Day") } // Day | Week | Month
     var quickTaskTitle by remember { mutableStateOf("") }
     var cloudEvents by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
     var loadingCloud by remember { mutableStateOf(false) }
+
+    // Time Block Builder State
+    var showBlockBuilder by remember { mutableStateOf(false) }
+    var blockTitle by remember { mutableStateOf("") }
+    var blockStartHour by remember { mutableIntStateOf(9) }
+    var blockDuration by remember { mutableIntStateOf(90) }
+    var blockLinkedTaskId by remember { mutableStateOf<String?>(null) }
 
     val weekDays = remember {
         val base = LocalDate.now()
@@ -89,6 +115,15 @@ fun LocalCalendarScreen(
 
     val dayTasks = remember(tasks, selectedDate) {
         tasks.filter { it.dueAt?.take(10) == selectedDate }
+    }
+    val dayBlocks = remember(timeBlocks, selectedDate) {
+        timeBlocks.filter { it.dateKey == selectedDate }.sortedBy { it.startHour }
+    }
+    val dayExternalEvents = remember(externalEvents, selectedDate) {
+        externalEvents.filter { it.dateKey == selectedDate }.sortedBy { it.startMillis }
+    }
+    val dayConflicts = remember(selectedDate, tasks, timeBlocks, externalEvents) {
+        EmailIntelligenceEngine.detectScheduleConflicts(selectedDate, tasks, timeBlocks, externalEvents)
     }
     val dayHabits = remember(habits, selectedDate) {
         habits.filter { it.active && !isHabitDelayed(it, selectedDate) }
@@ -103,11 +138,18 @@ fun LocalCalendarScreen(
         reflections.firstOrNull { it.dateKey == selectedDate }
     }
 
+    val plannedMinutes = remember(dayTasks, dayBlocks) {
+        dayTasks.sumOf { it.estimatedMinutes ?: 25 } + dayBlocks.sumOf { it.durationMinutes }
+    }
+    val actualMinutes = remember(dayTasks, dayBlocks) {
+        dayTasks.sumOf { it.actualMinutes ?: 0 } + dayBlocks.sumOf { it.actualMinutes ?: 0 }
+    }
+
     Scaffold(
         containerColor = c.bg,
         topBar = {
             LifeosTopBar(
-                title = "Calendar Agenda",
+                title = "Calendar & Time Blocks",
                 subtitle = if (selectedDate == todayKey) "Today · $selectedDate" else selectedDate,
                 onBack = onBack,
             )
@@ -116,13 +158,23 @@ fun LocalCalendarScreen(
         LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MetricTile("Tasks", "${dayTasks.size}", icon = Icons.Outlined.TaskAlt, accentColor = c.info, modifier = Modifier.weight(1f))
-                MetricTile("Habits Done", "${doneHabitIds.size}/${dayHabits.size}", icon = Icons.Outlined.CheckCircleOutline, accentColor = c.accent, modifier = Modifier.weight(1f))
-                MetricTile("Reminders", "${dayReminders.size}", icon = Icons.Outlined.NotificationsActive, accentColor = c.warn, modifier = Modifier.weight(1f))
+                MetricTile("Blocks", "${dayBlocks.size}", icon = Icons.Outlined.Timer, accentColor = c.accent, modifier = Modifier.weight(1f))
+                MetricTile("Events", "${dayExternalEvents.size}", icon = Icons.Outlined.CalendarMonth, accentColor = c.warn, modifier = Modifier.weight(1f))
+                MetricTile("Habits", "${doneHabitIds.size}/${dayHabits.size}", icon = Icons.Outlined.CheckCircleOutline, accentColor = c.accent, modifier = Modifier.weight(1f))
             }
 
             LifeosCard(accentBorder = c.accentDim, elevated = true) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Eyebrow("7-DAY SCHEDULE STRIP")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Day", "Week", "Month").forEach { mode ->
+                            FilterChipPill(
+                                label = mode,
+                                selected = viewMode == mode,
+                                onClick = { viewMode = mode },
+                                testTag = "cal_view_${mode.lowercase()}",
+                            )
+                        }
+                    }
                     if (selectedDate == todayKey) StatusPill("Today", "accent")
                 }
                 Row(
@@ -135,29 +187,217 @@ fun LocalCalendarScreen(
                     }
                 }
                 DatePickerField(value = selectedDate, onChange = { selectedDate = it }, label = "Jump to any date")
-                if (sessionEmail.isNotBlank()) {
+                MutedText("Planned vs Actual on $selectedDate: ${plannedMinutes}m planned · ${actualMinutes}m logged")
+
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryBtn(
+                        label = if (showBlockBuilder) "Hide Block Builder" else "+ 90m Time Block",
+                        icon = Icons.Outlined.Add,
+                        onClick = { showBlockBuilder = !showBlockBuilder },
+                        testTag = "cal_toggle_block_builder",
+                    )
                     SecondaryBtn(
-                        label = if (loadingCloud) "Syncing Cloud Calendar…" else "Pull Cloud Calendar Events",
-                        icon = Icons.Outlined.Refresh,
-                        enabled = !loadingCloud,
-                        onClick = {
-                            loadingCloud = true
-                            scope.launch {
-                                vm.apiClient.requestJson("GET", "/calendar/events")
-                                    .onSuccess { el ->
-                                        val arr = when (el) {
-                                            is JsonArray -> el.toList()
-                                            is JsonObject -> (el["events"] as? JsonArray)?.toList() ?: (el["items"] as? JsonArray)?.toList() ?: emptyList()
-                                            else -> emptyList()
+                        label = "External Calendars",
+                        icon = Icons.Outlined.CloudSync,
+                        onClick = { onNavigate(Route.IntegrationsCenter) },
+                        testTag = "cal_open_integrations_btn",
+                    )
+                    if (sessionEmail.isNotBlank()) {
+                        SecondaryBtn(
+                            label = if (loadingCloud) "Syncing Cloud…" else "Pull Cloud Events",
+                            icon = Icons.Outlined.Refresh,
+                            enabled = !loadingCloud,
+                            onClick = {
+                                loadingCloud = true
+                                scope.launch {
+                                    vm.apiClient.requestJson("GET", "/calendar/events")
+                                        .onSuccess { el ->
+                                            val arr = when (el) {
+                                                is JsonArray -> el.toList()
+                                                is JsonObject -> (el["events"] as? JsonArray)?.toList() ?: (el["items"] as? JsonArray)?.toList() ?: emptyList()
+                                                else -> emptyList()
+                                            }
+                                            cloudEvents = arr.mapNotNull { it as? JsonObject }
                                         }
-                                        cloudEvents = arr.mapNotNull { it as? JsonObject }
-                                    }
-                                    .onFailure { vm.showMessage(it.message ?: "Could not load cloud events") }
-                                loadingCloud = false
+                                        .onFailure { vm.showMessage(it.message ?: "Could not load cloud events") }
+                                    loadingCloud = false
+                                }
+                            },
+                            testTag = "cal_pull_cloud_btn",
+                        )
+                    }
+                }
+            }
+
+            if (showBlockBuilder) {
+                LifeosCard(stripeColor = c.accent, testTag = "cal_block_builder_card") {
+                    Eyebrow("SCHEDULE ULTRADIAN / TIME BLOCK")
+                    LifeosTextField(
+                        value = blockTitle,
+                        onValueChange = { blockTitle = it },
+                        label = "Block intention",
+                        placeholder = "90m Deep Architecture Sprint",
+                        testTag = "cal_timeblock_title",
+                    )
+                    MutedText("Start hour (${blockStartHour.toString().padStart(2, '0')}:00)")
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 19, 20).forEach { hr ->
+                            FilterChipPill("${hr.toString().padStart(2, '0')}:00", blockStartHour == hr, { blockStartHour = hr })
+                        }
+                    }
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(30, 45, 60, 90, 120).forEach { dur ->
+                            FilterChipPill(
+                                label = if (dur == 90) "90m Ultradian" else "${dur}m",
+                                selected = blockDuration == dur,
+                                onClick = { blockDuration = dur },
+                            )
+                        }
+                    }
+                    val openTasks = remember(tasks) { tasks.filter { !isClosedTask(it) }.take(8) }
+                    if (openTasks.isNotEmpty()) {
+                        MutedText("Link open task (optional):")
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChipPill("None", blockLinkedTaskId == null, { blockLinkedTaskId = null })
+                            openTasks.forEach { t ->
+                                FilterChipPill(t.title.take(20), blockLinkedTaskId == t.id, {
+                                    blockLinkedTaskId = t.id
+                                    if (blockTitle.isBlank()) blockTitle = t.title
+                                })
+                            }
+                        }
+                    }
+                    PrimaryBtn(
+                        label = "Save ${blockDuration}m Time Block",
+                        icon = Icons.Outlined.Timer,
+                        onClick = {
+                            scope.launch {
+                                vm.saveTimeBlock(
+                                    title = blockTitle,
+                                    dateKey = selectedDate,
+                                    startHour = blockStartHour,
+                                    durationMinutes = blockDuration,
+                                    linkedTaskId = blockLinkedTaskId,
+                                    isUltradian90m = blockDuration == 90,
+                                )
+                                blockTitle = ""
+                                blockLinkedTaskId = null
+                                showBlockBuilder = false
                             }
                         },
-                        testTag = "cal_pull_cloud_btn",
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "cal_timeblock_add_btn",
                     )
+                }
+            }
+
+            if (viewMode == "Week") {
+                SectionHeader("7-Day Schedule Overview", subtitle = "Tap any day to inspect full agenda")
+                val anchor = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
+                (0..6).forEach { off ->
+                    val d = anchor.plusDays(off.toLong()).toString()
+                    val tCount = tasks.count { it.dueAt?.take(10) == d && !isClosedTask(it) }
+                    val bCount = timeBlocks.count { it.dateKey == d }
+                    val eCount = externalEvents.count { it.dateKey == d }
+                    LifeosCard(
+                        onClick = { selectedDate = d; viewMode = "Day" },
+                        stripeColor = if (d == selectedDate) c.accent else c.lineSubtle,
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column {
+                                Text(d, style = MaterialTheme.typography.titleSmall, color = c.text)
+                                MutedText("$tCount open tasks · $bCount time blocks · $eCount external events")
+                            }
+                            StatusPill(if (d == todayKey) "Today" else "Open", if (d == todayKey) "accent" else "info")
+                        }
+                    }
+                }
+            } else if (viewMode == "Month") {
+                val ym = runCatching { YearMonth.from(LocalDate.parse(selectedDate)) }.getOrElse { YearMonth.now() }
+                SectionHeader("Month Overview · ${ym.month} ${ym.year}", subtitle = "Dates with scheduled activity")
+                LifeosCard {
+                    val activeDates = (1..ym.lengthOfMonth()).map { day ->
+                        ym.atDay(day).toString()
+                    }
+                    activeDates.chunked(4).forEach { rowDates ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            rowDates.forEach { dIso ->
+                                val count = tasks.count { it.dueAt?.take(10) == dIso } +
+                                    timeBlocks.count { it.dateKey == dIso } +
+                                    externalEvents.count { it.dateKey == dIso }
+                                FilterChipPill(
+                                    label = "${dIso.takeLast(2)}${if (count > 0) " ($count)" else ""}",
+                                    selected = dIso == selectedDate,
+                                    onClick = { selectedDate = dIso; viewMode = "Day" },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            repeat(4 - rowDates.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+
+            if (dayConflicts.isNotEmpty()) {
+                LifeosCard(accentBorder = c.warn, stripeColor = c.warn, testTag = "cal_conflicts_card") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.WarningAmber, contentDescription = "Schedule conflict", tint = c.warn)
+                        Eyebrow("SCHEDULE CONFLICT ALERTS (${dayConflicts.size})", color = c.warn)
+                    }
+                    dayConflicts.forEach { cf ->
+                        MutedText("• ${cf.hourWindow} overlap: ${cf.itemA} ↔ ${cf.itemB}")
+                    }
+                }
+            }
+
+            if (dayBlocks.isNotEmpty()) {
+                SectionHeader("Time Blocks & 90m Ultradian Sprints", subtitle = "${dayBlocks.size} block(s)")
+                dayBlocks.forEach { block ->
+                    LifeosCard(
+                        stripeColor = if (block.completed) c.accent else if (block.isUltradian90m) c.accent else c.info,
+                        testTag = "cal_block_${block.id}",
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(block.title, style = MaterialTheme.typography.titleMedium, color = c.text)
+                                MutedText("${block.startHour.toString().padStart(2, '0')}:00 · ${block.durationMinutes}m${if (block.isUltradian90m) " · Ultradian 90m" else ""}")
+                            }
+                            if (block.completed) {
+                                StatusPill("Done (${block.actualMinutes ?: block.durationMinutes}m)", "accent")
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    SecondaryBtn("Focus", icon = Icons.Outlined.Timer, onClick = {
+                                        FocusTimerManager.setDurationMinutes(context, block.durationMinutes)
+                                        FocusTimerManager.updateMeta(context, block.title, "", block.linkedGoalId)
+                                        onNavigate(Route.FocusTimer)
+                                    })
+                                    PrimaryBtn("Log", onClick = { scope.launch { vm.completeTimeBlock(block, block.durationMinutes) } })
+                                    IconButton(onClick = { scope.launch { vm.deleteTimeBlock(block.id) } }) {
+                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete block", tint = c.muted)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (dayExternalEvents.isNotEmpty()) {
+                SectionHeader("External Calendar Events", subtitle = "${dayExternalEvents.size} synced")
+                dayExternalEvents.forEach { ev ->
+                    val timeLabel = remember(ev.startMillis) {
+                        Instant.ofEpochMilli(ev.startMillis).atZone(ZoneId.systemDefault())
+                            .toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))
+                    }
+                    LifeosCard(stripeColor = c.info, testTag = "cal_ext_event_${ev.id}") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(ev.title, style = MaterialTheme.typography.titleSmall, color = c.text)
+                                MutedText("${ev.provider.label} · $timeLabel${if (ev.location.isNotBlank()) " · ${ev.location}" else ""}")
+                            }
+                            StatusPill(timeLabel, "info")
+                        }
+                    }
                 }
             }
 

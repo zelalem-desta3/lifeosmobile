@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 enum class AiProviderType(val label: String) {
     GEMINI("Google Gemini"),
     OPENAI_COMPATIBLE("OpenAI-Compatible HTTP"),
+    ANTHROPIC("Anthropic Claude"),
     LOCAL_DETERMINISTIC("Local Offline Engine"),
 }
 
@@ -83,6 +84,22 @@ data class AiPlatformPrefs(
                     maxContextTokens = 128_000,
                     costPer1kInputUsd = 0.00015,
                     costPer1kOutputUsd = 0.0006,
+                ),
+            ),
+            AiProviderConfig(
+                id = "anthropic_claude",
+                type = AiProviderType.ANTHROPIC,
+                displayName = "Anthropic Claude",
+                baseUrl = "https://api.anthropic.com/v1",
+                model = "claude-3-5-haiku-latest",
+                enabled = false,
+                priority = 3,
+                capabilities = AiModelCapabilities(
+                    supportsToolCalling = true,
+                    supportsJsonMode = true,
+                    maxContextTokens = 200_000,
+                    costPer1kInputUsd = 0.0008,
+                    costPer1kOutputUsd = 0.004,
                 ),
             ),
             AiProviderConfig(
@@ -233,6 +250,8 @@ enum class CommandCenterWidgetId(val title: String) {
     OS_HERO("Personal OS Score & Quick Actions"),
     NEXT_BEST_ACTION("Next Best Action"),
     FOCUS_TIMER("Live Focus Timer"),
+    EMAIL_TRIAGE("Important Emails & Briefings"),
+    TIME_BLOCKS("Calendar Events & 90m Blocks"),
     PREDICTIVE_PULSE("Predictive & Estimate Pulse"),
     AUTOMATION_GUARD("Automation Status & Kill Switch"),
     TODAY_TASKS("Today's Priority Tasks"),

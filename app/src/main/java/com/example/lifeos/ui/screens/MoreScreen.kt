@@ -137,6 +137,7 @@ fun MoreScreen(
 
             // Core OS
             MoreNavItem("Command Center", "Unified Personal Operating Dashboard & alerts", Icons.Outlined.Explore, Route.CommandCenter, "more_command_center", MoreCategory.CORE) { c.accent },
+            MoreNavItem("Connected Accounts & Email", "Gmail, Outlook, Calendar OAuth PKCE & AI Inbox Triage", Icons.Outlined.CloudSync, Route.IntegrationsCenter, "more_integrations_center", MoreCategory.CORE) { c.accent },
             MoreNavItem("Global Search & Second Brain", "Semantic search, tags, summaries & 1-tap actions", Icons.Outlined.Search, Route.SecondBrainSearch, "more_global_search", MoreCategory.CORE) { c.info },
             MoreNavItem("Notification & Sound Center", "7 categories, volume, quiet hours & OS channels", Icons.Outlined.NotificationsActive, Route.NotificationCenter, "more_notif_center", MoreCategory.CORE) { c.warn },
             MoreNavItem("Habits", "Custom recurrence, recovery, dependencies & diagnostics", Icons.Outlined.Repeat, Route.Habits, "more_habits", MoreCategory.CORE) { c.accent },

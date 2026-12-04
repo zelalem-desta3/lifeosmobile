@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -39,6 +40,16 @@ data class QueuedServerOp(
     val createdAt: Long = System.currentTimeMillis(),
 )
 
+@Serializable
+data class CloudSessionInfo(
+    val id: String,
+    val device: String = "Active Session",
+    val ip: String = "",
+    val createdAt: String = "",
+    val lastUsedAt: String = "",
+    val current: Boolean = false,
+)
+
 class LifeosApiClient(
     private val context: Context,
     private val secureStorage: SecureStorage,
@@ -51,6 +62,7 @@ class LifeosApiClient(
         .build()
 
     private var pendingMfaToken: String? = null
+    private var pendingMfaEmail: String? = null
 
     fun defaultBaseUrl(): String = "http://10.0.2.2:4000/api/v1"
 
@@ -121,6 +133,7 @@ class LifeosApiClient(
     }
 
     suspend fun login(email: String, password: String): Result<AuthSessionResult> = withContext(Dispatchers.IO) {
+        pendingMfaEmail = email.trim()
         postAuth("/auth/login", mapOf("email" to email.trim(), "password" to password))
     }
 
@@ -131,7 +144,10 @@ class LifeosApiClient(
     suspend fun verifyMfa(code: String): Result<AuthSessionResult> = withContext(Dispatchers.IO) {
         val token = pendingMfaToken ?: return@withContext Result.failure(IllegalStateException("MFA challenge expired. Sign in again."))
         val res = postAuth("/auth/login/mfa", mapOf("mfaToken" to token, "code" to code.trim()))
-        if (res.isSuccess) pendingMfaToken = null
+        if (res.isSuccess) {
+            pendingMfaToken = null
+            pendingMfaEmail = null
+        }
         res
     }
 
@@ -175,6 +191,47 @@ class LifeosApiClient(
         secureStorage.clearSessionTokens()
     }
 
+    suspend fun listActiveSessions(): Result<List<CloudSessionInfo>> {
+        return requestJson("GET", "/auth/sessions").map { el ->
+            val arr = when (el) {
+                is JsonArray -> el.toList()
+                is JsonObject -> (el["sessions"] as? JsonArray)?.toList()
+                    ?: (el["items"] as? JsonArray)?.toList()
+                    ?: emptyList()
+                else -> emptyList()
+            }
+            arr.mapNotNull { item ->
+                val obj = item as? JsonObject ?: return@mapNotNull null
+                val sid = (obj["id"] as? JsonPrimitive)?.content
+                    ?: (obj["_id"] as? JsonPrimitive)?.content
+                    ?: return@mapNotNull null
+                CloudSessionInfo(
+                    id = sid,
+                    device = (obj["device"] as? JsonPrimitive)?.content
+                        ?: (obj["userAgent"] as? JsonPrimitive)?.content
+                        ?: "Active Session",
+                    ip = (obj["ip"] as? JsonPrimitive)?.content.orEmpty(),
+                    createdAt = (obj["createdAt"] as? JsonPrimitive)?.content.orEmpty(),
+                    lastUsedAt = (obj["lastUsedAt"] as? JsonPrimitive)?.content.orEmpty(),
+                    current = (obj["current"] as? JsonPrimitive)?.content == "true",
+                )
+            }
+        }
+    }
+
+    suspend fun revokeSession(sessionId: String): Result<Unit> {
+        return requestJson("DELETE", "/auth/sessions/${sessionId.trim()}").map { Unit }
+    }
+
+    suspend fun deleteCloudAccount(): Result<Unit> {
+        val primary = requestJson("DELETE", "/account")
+        val finalRes = if (primary.isSuccess) primary else requestJson("DELETE", "/auth/account")
+        if (finalRes.isSuccess) {
+            secureStorage.clearSessionTokens()
+        }
+        return finalRes.map { Unit }
+    }
+
     private fun postAuth(path: String, fields: Map<String, String>): Result<AuthSessionResult> {
         val base = currentBaseUrl()
         val payload = JsonObject(fields.mapValues { JsonPrimitive(it.value) }).toString()
@@ -204,9 +261,12 @@ class LifeosApiClient(
                 val rt = (data["refreshToken"] as? JsonPrimitive)?.content.orEmpty()
                 val userObj = data["user"]?.jsonObject
                 val email = (userObj?.get("email") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
-                    ?: fields["email"].orEmpty().trim()
+                    ?: (data["email"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                    ?: fields["email"]?.trim()?.takeIf { it.isNotBlank() }
+                    ?: pendingMfaEmail?.takeIf { it.isNotBlank() }
+                    ?: if (at.isNotEmpty() || rt.isNotEmpty()) "cloud-account" else ""
                 val display = (userObj?.get("displayName") as? JsonPrimitive)?.content.orEmpty()
-                if (at.isNotEmpty()) secureStorage.saveSessionTokens(at, rt, email)
+                if (at.isNotEmpty() || rt.isNotEmpty()) secureStorage.saveSessionTokens(at, rt, email)
                 Result.success(AuthSessionResult(requiresMfa = false, email = email, displayName = display))
             }
         }.getOrElse {
