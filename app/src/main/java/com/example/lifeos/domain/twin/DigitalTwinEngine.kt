@@ -345,4 +345,102 @@ object DigitalTwinEngine {
         val num = if (rounded % 1.0 == 0.0) rounded.toInt().toString() else rounded.toString()
         return "$sign$num$unit"
     }
+
+    data class ResourceAllocationSlice(
+        val resource: String, // Time | Money | Attention | Energy
+        val baselineBudget: String,
+        val projectedLoad: String,
+        val utilizationPct: Int,
+        val feasibilityNote: String,
+    )
+
+    data class LearningPathComparison(
+        val pathName: String,
+        val weeksToTarget: Int,
+        val weeklyHours: Double,
+        val opportunityCostNote: String,
+    )
+
+    data class FourResourceAllocationReport(
+        val slices: List<ResourceAllocationSlice>,
+        val workloadFeasible: Boolean,
+        val feasibilityVerdict: String,
+        val opportunityCostSummary: String,
+        val learningPaths: List<LearningPathComparison>,
+        val longTermAlignmentPct: Int,
+    )
+
+    fun analyzeFourResourcesAndTradeoffs(
+        baseline: TwinAssumptions,
+        alternative: TwinAssumptions,
+        activeGoalsCount: Int,
+        openTasksCount: Int,
+    ): FourResourceAllocationReport {
+        val weeklyDeep = alternative.dailyDeepWorkHours * 7.0
+        val weeklyAdmin = alternative.dailyAdminHours * 7.0
+        val weeklySleep = alternative.sleepHours * 7.0
+        val weeklyLearning = alternative.learningHoursPerWeek
+        val committedHours = weeklyDeep + weeklyAdmin + weeklySleep + weeklyLearning + 21.0 // meals/hygiene/transit floor
+        val timeUtilPct = ((committedHours / 168.0) * 100.0).roundToInt().coerceIn(5, 130)
+
+        val moneyOut = alternative.monthlyFixedExpenses + alternative.monthlyContribution
+        val moneyUtilPct = ((moneyOut / max(1.0, alternative.monthlyIncome)) * 100.0).roundToInt().coerceIn(5, 150)
+
+        val attentionLoad = max(1, activeGoalsCount) * 18 + (if (openTasksCount > 15) 22 else openTasksCount) + (alternative.dailyAdminHours * 6).roundToInt()
+        val attentionPct = attentionLoad.coerceIn(10, 120)
+
+        val burnout = burnoutIndex(alternative)
+        val sleepDeficitLoad = max(0.0, (7.5 - alternative.sleepHours) * 16.0).roundToInt()
+        val energyLoadPct = ((burnout * 0.85).roundToInt() + sleepDeficitLoad).coerceIn(10, 130)
+
+        val feasible = timeUtilPct <= 95 && moneyUtilPct <= 100 && attentionPct <= 90 && energyLoadPct <= 85
+        val verdict = when {
+            feasible -> "Feasible across Time, Money, Attention & Energy (${alternative.horizonDays}d horizon)."
+            timeUtilPct > 95 -> "Time overcommitted ($timeUtilPct% of 168h/wk): trim admin or learning hours."
+            moneyUtilPct > 100 -> "Cash-flow deficit ($moneyUtilPct%): reduce fixed burn or monthly contribution."
+            attentionPct > 90 -> "Attention fragmentation ($attentionPct% across $activeGoalsCount goals): pause lower-priority work."
+            else -> "Energy deficit ($energyLoadPct% strain): raise sleep or trim daily load."
+        }
+
+        val deepDeltaWeekly = (alternative.dailyDeepWorkHours - baseline.dailyDeepWorkHours) * 7.0
+        val oppCost = buildString {
+            append("Shifting ${fmt1(deepDeltaWeekly)}h/wk to deep work ")
+            if (deepDeltaWeekly > 0) {
+                append("trades ${fmt1(deepDeltaWeekly)}h/wk of discretionary/leisure time for ")
+            } else {
+                append("frees ${fmt1(-deepDeltaWeekly)}h/wk for recovery at a cost of ")
+            }
+            val netSavingsDelta = alternative.monthlyContribution - baseline.monthlyContribution
+            append("${deltaStr(netSavingsDelta, "$/mo")} savings commitment.")
+        }
+
+        val intensiveWeeks = (alternative.targetSkillGapHours / max(1.0, alternative.learningHoursPerWeek * 1.5)).roundToInt()
+        val balancedWeeks = (alternative.targetSkillGapHours / max(1.0, alternative.learningHoursPerWeek)).roundToInt()
+        val steadyWeeks = (alternative.targetSkillGapHours / max(1.0, alternative.learningHoursPerWeek * 0.6)).roundToInt()
+        val learningPaths = listOf(
+            LearningPathComparison("Intensive Sprint", intensiveWeeks, ((alternative.learningHoursPerWeek * 1.5) * 10).roundToInt() / 10.0, "Fastest closure; reduces leisure/project margin."),
+            LearningPathComparison("Balanced Path", balancedWeeks, ((alternative.learningHoursPerWeek) * 10).roundToInt() / 10.0, "Preserves daily habits & sleep recovery."),
+            LearningPathComparison("Low-Burn Steady", steadyWeeks, ((alternative.learningHoursPerWeek * 0.6) * 10).roundToInt() / 10.0, "Lowest cognitive fatigue; slower promotion ramp."),
+        )
+
+        val alignment = (
+            (if (feasible) 75 else 52) +
+                ((alternative.goalPriorityWeight - 0.5) * 18.0).roundToInt() +
+                (if (alternative.habitAdherencePct >= 80) 8 else 0)
+            ).coerceIn(15, 100)
+
+        return FourResourceAllocationReport(
+            slices = listOf(
+                ResourceAllocationSlice("Time", "168h/wk total", "${committedHours.roundToInt()}h/wk committed", timeUtilPct, if (timeUtilPct <= 90) "Margin intact" else "Tight schedule"),
+                ResourceAllocationSlice("Money", "$${alternative.monthlyIncome.roundToInt()}/mo income", "$${moneyOut.roundToInt()}/mo allocated", moneyUtilPct, if (moneyUtilPct <= 95) "Positive buffer" else "Tight cash margin"),
+                ResourceAllocationSlice("Attention", "$activeGoalsCount active goals", "$attentionPct% cognitive load", attentionPct, if (attentionPct <= 80) "Focused" else "Switch cost risk"),
+                ResourceAllocationSlice("Energy", "${fmt1(alternative.sleepHours)}h sleep", "$burnout% burnout index", energyLoadPct, if (energyLoadPct <= 80) "Recoverable" else "Fatigue risk"),
+            ),
+            workloadFeasible = feasible,
+            feasibilityVerdict = verdict,
+            opportunityCostSummary = oppCost,
+            learningPaths = learningPaths,
+            longTermAlignmentPct = alignment,
+        )
+    }
 }

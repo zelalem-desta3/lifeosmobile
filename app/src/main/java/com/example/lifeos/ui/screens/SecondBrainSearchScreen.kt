@@ -77,6 +77,12 @@ fun SecondBrainSearchScreen(
     val customBooks by vm.customBooks.collectAsStateWithLifecycle()
     val knowledgeEdges by vm.knowledgeEdges.collectAsStateWithLifecycle()
     val savedSearches by vm.savedSearches.collectAsStateWithLifecycle()
+    val documents by vm.documents.collectAsStateWithLifecycle()
+    val opportunities by vm.opportunities.collectAsStateWithLifecycle()
+    val experiments by vm.lifeExperiments.collectAsStateWithLifecycle()
+    val meetings by vm.meetings.collectAsStateWithLifecycle()
+    val githubRepos by vm.devopsGithubRepos.collectAsStateWithLifecycle()
+    val apiRequests by vm.devopsApiRequests.collectAsStateWithLifecycle()
     val mergedBooks = remember(vm.books, customBooks) { CuratedLibraryCatalog.mergedBooks(vm.books, customBooks) }
 
     var query by remember { mutableStateOf("") }
@@ -86,7 +92,10 @@ fun SecondBrainSearchScreen(
     var summaryTextById by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     val tags = remember(notes) { SecondBrainEngine.allTags(notes) }
-    val allResults = remember(query, selectedTag, privacy, notes, goals, milestones, tasks, habits, decisions, reflections, mergedBooks, emailMessages, bookProgressList) {
+    val allResults = remember(
+        query, selectedTag, privacy, notes, goals, milestones, tasks, habits, decisions, reflections,
+        mergedBooks, emailMessages, bookProgressList, documents, opportunities, experiments, meetings, githubRepos, apiRequests,
+    ) {
         SecondBrainEngine.searchAll(
             query = query,
             selectedTag = selectedTag,
@@ -101,6 +110,12 @@ fun SecondBrainSearchScreen(
             books = mergedBooks,
             emails = emailMessages,
             bookProgressList = bookProgressList,
+            documents = documents,
+            opportunities = opportunities,
+            experiments = experiments,
+            meetings = meetings,
+            githubRepos = githubRepos,
+            apiRequests = apiRequests,
         )
     }
     val filtered = remember(allResults, sourceFilter) {
@@ -136,8 +151,13 @@ fun SecondBrainSearchScreen(
                     listOf(
                         "all" to "All",
                         "note" to "Notes",
+                        "document" to "Docs",
                         "goal" to "Goals",
                         "task" to "Tasks",
+                        "meeting" to "Meetings",
+                        "opportunity" to "Opportunities",
+                        "experiment" to "Experiments",
+                        "devops" to "DevOps",
                         "habit" to "Habits",
                         "decision" to "Decisions",
                         "book" to "Library",
@@ -257,6 +277,11 @@ fun SecondBrainSearchScreen(
                                 "highlight" -> onNavigate(Route.LibraryList)
                                 "email" -> onNavigate(Route.IntegrationsCenter)
                                 "note" -> onNavigate(Route.FeatureModule("knowledge"))
+                                "document" -> onNavigate(Route.DocumentStudio)
+                                "opportunity" -> onNavigate(Route.OpportunityHub)
+                                "experiment" -> onNavigate(Route.ExperimentsLab)
+                                "meeting" -> onNavigate(Route.MeetingIntelligence)
+                                "devops" -> onNavigate(Route.DevOpsCenter)
                                 else -> onNavigate(Route.Decisions)
                             }
                         },

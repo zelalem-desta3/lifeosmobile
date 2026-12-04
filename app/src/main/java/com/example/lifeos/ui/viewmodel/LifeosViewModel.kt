@@ -229,6 +229,10 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     private val ten = LifeosTenDelegate(app, repo, toolRegistry, aiPlatform, automationUseCase)
     private val xDelegate = LifeosXDelegate(repo, diagnosticsUseCase)
     val integrations = LifeosIntegrationsDelegate(repo, automationUseCase)
+    val devops = LifeosDevOpsDelegate(repo)
+    val docsDelegate = LifeosDocsDelegate(app, repo)
+    val opportunityClient = com.example.lifeos.data.remote.OpportunityDiscoveryClient()
+    val healthClient = com.example.lifeos.device.HealthIntegrationClient(app)
     private val bookDiscoveryClient = BookDiscoveryClient()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -355,6 +359,15 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     val latestAgentPlan: StateFlow<ConsolidatedAgentPlan?> = _latestAgentPlan.asStateFlow()
     private val _agentRunning = MutableStateFlow(false)
     val agentRunning: StateFlow<Boolean> = _agentRunning.asStateFlow()
+    private val _agentCancelRequested = MutableStateFlow(false)
+    val agentMessages: StateFlow<List<com.example.lifeos.domain.AgentMessageEnvelope>> =
+        store.observeList<com.example.lifeos.domain.AgentMessageEnvelope>("agent_messages")
+            .map { it.sortedByDescending { m -> m.createdAt } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val latestAgentQueueState: StateFlow<com.example.lifeos.domain.AgentQueueRunState?> =
+        store.observeList<com.example.lifeos.domain.AgentQueueRunState>("agent_run_states")
+            .map { it.maxByOrNull { s -> s.updatedAt } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     private val _deviceSnapshot = MutableStateFlow(deviceService.collectSnapshot(voiceEngine.ttsReady.value))
     val deviceSnapshot: StateFlow<DeviceIntegrationSnapshot> = _deviceSnapshot.asStateFlow()
     private val _healthDashboard = MutableStateFlow<SystemHealthDashboard?>(null)
@@ -450,6 +463,64 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     val savedSearches: StateFlow<List<FeatureRecord>> = store.observeList<FeatureRecord>("saved_searches")
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    // ---- DevOps & IT Operations StateFlows ----
+    val devopsGithubRepos: StateFlow<List<com.example.lifeos.domain.devops.GitHubRepoRecord>> =
+        store.observeList<com.example.lifeos.domain.devops.GitHubRepoRecord>("devops_github_repos")
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val devopsApiRequests: StateFlow<List<com.example.lifeos.domain.devops.ApiRequestItem>> =
+        store.observeList<com.example.lifeos.domain.devops.ApiRequestItem>("devops_api_requests")
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val devopsApiEnvs: StateFlow<List<com.example.lifeos.domain.devops.ApiEnvVariable>> =
+        store.observeList<com.example.lifeos.domain.devops.ApiEnvVariable>("devops_api_envs")
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val devopsVlanPlans: StateFlow<List<com.example.lifeos.domain.devops.VlanPlanRecord>> =
+        store.observeList<com.example.lifeos.domain.devops.VlanPlanRecord>("devops_vlan_plans")
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val devopsNetworkAssets: StateFlow<List<com.example.lifeos.domain.devops.NetworkAssetRecord>> =
+        store.observeList<com.example.lifeos.domain.devops.NetworkAssetRecord>("devops_network_assets")
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val devopsNetworkChanges: StateFlow<List<com.example.lifeos.domain.devops.NetworkChangeRecord>> =
+        store.observeList<com.example.lifeos.domain.devops.NetworkChangeRecord>("devops_network_changes")
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val devopsServerHosts: StateFlow<List<com.example.lifeos.domain.devops.ServerHostRecord>> =
+        store.observeList<com.example.lifeos.domain.devops.ServerHostRecord>("devops_server_hosts")
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val devopsSecOpsItems: StateFlow<List<com.example.lifeos.domain.devops.SecurityOpsItem>> =
+        store.observeList<com.example.lifeos.domain.devops.SecurityOpsItem>("devops_secops_items")
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val devopsDeployments: StateFlow<List<com.example.lifeos.domain.devops.DeploymentRecord>> =
+        store.observeList<com.example.lifeos.domain.devops.DeploymentRecord>("devops_deployments")
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val documents: StateFlow<List<com.example.lifeos.domain.docs.DocumentRecord>> =
+        store.observeList<com.example.lifeos.domain.docs.DocumentRecord>("documents")
+            .map { list -> list.sortedByDescending { it.updatedAt } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val opportunities: StateFlow<List<com.example.lifeos.domain.opportunities.OpportunityRecord>> =
+        store.observeList<com.example.lifeos.domain.opportunities.OpportunityRecord>("opportunities")
+            .map { list -> list.sortedByDescending { it.fitScore } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val lifeExperiments: StateFlow<List<com.example.lifeos.domain.experiments.LifeExperiment>> =
+        store.observeList<com.example.lifeos.domain.experiments.LifeExperiment>("life_experiments")
+            .map { list -> list.sortedByDescending { it.updatedAt } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val meetings: StateFlow<List<com.example.lifeos.domain.meetings.MeetingRecord>> =
+        store.observeList<com.example.lifeos.domain.meetings.MeetingRecord>("meetings")
+            .map { list -> list.sortedByDescending { it.updatedAt } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val sm2Flashcards: StateFlow<List<com.example.lifeos.domain.library.Sm2Flashcard>> =
+        store.observeList<com.example.lifeos.domain.library.Sm2Flashcard>("sm2_flashcards")
+            .map { list -> list.sortedBy { it.nextReviewDateKey } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _healthAiOptIn = MutableStateFlow(false)
+    private val _healthConnectStatus = MutableStateFlow(healthClient.inspectStatus(false))
+    val healthConnectStatus: StateFlow<com.example.lifeos.device.HealthConnectStatus> = _healthConnectStatus.asStateFlow()
+
     private val _lastReasoningTrace = MutableStateFlow<ReasoningTrace?>(null)
     val lastReasoningTrace: StateFlow<ReasoningTrace?> = _lastReasoningTrace.asStateFlow()
     private val _performanceTelemetry = MutableStateFlow<PerformanceTelemetry?>(null)
@@ -471,7 +542,12 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
             AutomationWorker.schedulePeriodic(app)
         }
         ReminderScheduler.syncDailyRitualAlarms(app, _audioPrefs.value)
-        viewModelScope.launch { repo.ensureStarterWorkflows() }
+        viewModelScope.launch {
+            repo.ensureStarterWorkflows()
+            val healthOpt = store.getMeta("prefs.health_ai_opt_in") == "true"
+            _healthAiOptIn.value = healthOpt
+            _healthConnectStatus.value = healthClient.inspectStatus(healthOpt, deviceIntegrationPrefs.value.isEnabled("health_connect"))
+        }
         if (apiClient.hasActiveSession()) {
             viewModelScope.launch { syncAndMergeNow(forceFullPull = false) }
         }
@@ -1134,10 +1210,15 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
         store.put("coach_messages", userMsg.id, userMsg)
         _coachSending.value = true
         return try {
+            val aiWellbeing = if (_healthAiOptIn.value) {
+                wellbeingEntries.value
+            } else {
+                wellbeingEntries.value.filter { it.fields["source"] != "health_checkin" && it.fields["source"] != "health_connect" }
+            }
             val bundle = CoachContextBuilder.buildWithIntelligence(
                 goals = goals.value, milestones = milestones.value, tasks = tasks.value,
                 habits = habits.value, habitLogs = habitLogs.value, focusSessions = focusSessions.value,
-                financeEntries = financeEntries.value, wellbeingEntries = wellbeingEntries.value,
+                financeEntries = financeEntries.value, wellbeingEntries = aiWellbeing,
                 questionnaireRuns = questionnaireRuns.value, templates = templates,
                 knowledgeNotes = knowledgeNotes.value, reflections = dailyReflections.value,
                 fearWorksheets = fearWorksheets.value, privacy = intelligencePrivacy.value,
@@ -1406,14 +1487,27 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     fun updateAgentPermissions(config: AgentPermissionConfig) {
         viewModelScope.launch { store.setMeta("prefs.agent_permissions", json.encodeToString(config)) }
     }
-    suspend fun runMultiAgentOrchestration(objective: String): ConsolidatedAgentPlan {
+    fun cancelMultiAgentOrchestration() {
+        _agentCancelRequested.value = true
+    }
+
+    suspend fun runMultiAgentOrchestration(
+        objective: String,
+        mode: com.example.lifeos.domain.AgentExecutionMode = com.example.lifeos.domain.AgentExecutionMode.SEQUENTIAL,
+    ): ConsolidatedAgentPlan {
+        _agentCancelRequested.value = false
         _agentRunning.value = true
         return try {
+            val aiWellbeing = if (_healthAiOptIn.value) {
+                wellbeingEntries.value
+            } else {
+                wellbeingEntries.value.filter { it.fields["source"] != "health_checkin" && it.fields["source"] != "health_connect" }
+            }
             val plan = nine.runMultiAgentCouncil(
                 objective = objective, goals = goals.value, milestones = milestones.value,
                 tasks = tasks.value, checkins = checkins.value, habits = habits.value,
                 habitLogs = habitLogs.value, focusSessions = focusSessions.value,
-                financeEntries = financeEntries.value, wellbeingEntries = wellbeingEntries.value,
+                financeEntries = financeEntries.value, wellbeingEntries = aiWellbeing,
                 knowledgeNotes = knowledgeNotes.value, careerObjectives = careerObjectives.value,
                 skills = skillsInventory.value, roadmaps = learningRoadmaps.value,
                 privacy = intelligencePrivacy.value, perms = agentPermissions.value,
@@ -1423,11 +1517,26 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
                 executionOutcomes = executionOutcomes.value,
                 vaultLockEnabled = _appLockEnabled.value,
                 automationEmergencyDisabled = automationEmergencyDisabled.value,
+                documentsCount = documents.value.size,
+                confidentialDocsCount = documents.value.count { it.isConfidential },
+                opportunities = opportunities.value,
+                experimentsCount = lifeExperiments.value.size,
+                activeExperimentsCount = lifeExperiments.value.count { it.status == "ACTIVE" },
+                connectedAccountsCount = connectedAccounts.value.size,
+                emailsCount = emailMessages.value.size,
+                upcomingMeetingsCount = externalCalendarEvents.value.size,
+                githubReposCount = devopsGithubRepos.value.size,
+                networkAssetsCount = devopsNetworkAssets.value.size,
+                deploymentsCount = devopsDeployments.value.size,
+                pendingSyncCount = pendingCount.value,
+                mode = mode,
+                cancelSignal = { _agentCancelRequested.value },
             )
             _latestAgentPlan.value = plan
             plan
         } finally {
             _agentRunning.value = false
+            _agentCancelRequested.value = false
         }
     }
 
@@ -1531,9 +1640,32 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun convertCareerObjectiveToProposals(objective: CareerObjective): Int =
         nine.queueCareerProposals(objective, skillsInventory.value)
 
-    // 9.8 Device Integrations
+    // 9.8 Device Integrations & Optional Health Connect
     fun refreshDeviceIntegrations() {
         _deviceSnapshot.value = deviceService.collectSnapshot(voiceEngine.ttsReady.value, deviceIntegrationPrefs.value)
+        _healthConnectStatus.value = healthClient.inspectStatus(_healthAiOptIn.value, deviceIntegrationPrefs.value.isEnabled("health_connect"))
+    }
+    fun setHealthAiOptIn(optIn: Boolean) {
+        _healthAiOptIn.value = optIn
+        _healthConnectStatus.value = healthClient.inspectStatus(optIn, deviceIntegrationPrefs.value.isEnabled("health_connect"))
+        viewModelScope.launch { store.setMeta("prefs.health_ai_opt_in", optIn.toString()) }
+        showMessage(if (optIn) "Health metrics AI opt-in enabled." else "Health metrics kept local-only.")
+    }
+    fun logLocalHealthCheckin(sleepHours: Double?, activityMinutes: Int?, exerciseNote: String) {
+        viewModelScope.launch {
+            val cleanNote = exerciseNote.trim()
+            val fields = buildMap {
+                put("title", "Health Check-In (${todayDateKey()})")
+                put("source", "health_checkin")
+                if (sleepHours != null) put("sleep", sleepHours.toString())
+                if (activityMinutes != null) put("activityMinutes", activityMinutes.toString())
+                if (cleanNote.isNotEmpty()) put("movement", cleanNote)
+                put("note", listOfNotNull(sleepHours?.let { "Sleep ${it}h" }, activityMinutes?.let { "Activity ${it}m" }, cleanNote.takeIf { it.isNotEmpty() }).joinToString(" · "))
+            }
+            val rec = FeatureRecord(id = UUID.randomUUID().toString(), fields = fields, status = "Logged")
+            store.put("wellbeing_checkins", rec.id, rec)
+            showMessage("Logged health check-in locally.")
+        }
     }
     fun saveLocationReminderRules(rules: List<LocationReminderRule>) {
         viewModelScope.launch { store.setMeta("prefs.location_rules", json.encodeToString(rules)) }
@@ -2098,4 +2230,392 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
             _lastSyncSummary.value = null
             showMessage("Cloud account deleted. Local SQLite data remains intact on this device.")
         }
+
+    // ===================== DEVELOPER & IT OPERATIONS CENTER =====================
+
+    fun saveDevOpsSecret(scopeKey: String, rawToken: String) {
+        secureStorage.saveDevOpsToken(scopeKey, rawToken)
+            .onSuccess { showMessage("Saved encrypted DevOps secret ($scopeKey).") }
+            .onFailure { showMessage(it.message ?: "Failed to store secret.") }
+    }
+
+    suspend fun syncDevOpsGitHubRepo(fullName: String): Result<com.example.lifeos.domain.devops.GitHubRepoRecord> =
+        devops.syncGitHubRepo(fullName)
+            .onSuccess { showMessage("Synced ${it.fullName} (CI ${it.ciStatus}, health ${it.healthScore}).") }
+            .onFailure { showMessage(it.message ?: "GitHub sync failed.") }
+
+    suspend fun searchDevOpsGitHubRepos(query: String): Result<List<com.example.lifeos.domain.devops.GitHubRepoRecord>> =
+        devops.searchGitHubRepos(query)
+            .onFailure { showMessage(it.message ?: "GitHub search failed.") }
+
+    suspend fun saveDevOpsApiRequest(item: com.example.lifeos.domain.devops.ApiRequestItem): com.example.lifeos.domain.devops.ApiRequestItem =
+        devops.saveApiRequest(item)
+
+    suspend fun runDevOpsApiRequest(item: com.example.lifeos.domain.devops.ApiRequestItem): Result<com.example.lifeos.domain.devops.ApiRequestItem> =
+        devops.runApiRequest(item)
+            .onSuccess { showMessage("${it.method} -> HTTP ${it.lastStatus ?: "?"} (${it.lastLatencyMs}ms)") }
+            .onFailure { showMessage(it.message ?: "API execution failed.") }
+
+    suspend fun saveDevOpsApiEnvVar(envName: String, key: String, value: String, isSecret: Boolean): Result<com.example.lifeos.domain.devops.ApiEnvVariable> =
+        devops.saveApiEnvVar(envName, key, value, isSecret)
+            .onSuccess { showMessage("Saved env var ${it.key}.") }
+            .onFailure { showMessage(it.message ?: "Failed to save env var.") }
+
+    suspend fun addDevOpsVlanPlan(vlanId: Int, name: String, cidr: String, gateway: String, purpose: String) =
+        devops.addVlanPlan(vlanId, name, cidr, gateway, purpose)
+            .onSuccess { showMessage("Added VLAN ${it.vlanId} (${it.name}).") }
+            .onFailure { showMessage(it.message ?: "Invalid VLAN plan.") }
+
+    suspend fun addDevOpsNetworkAsset(hostname: String, ip: String, iface: String, vlanId: Int?, role: String, routeNote: String) =
+        devops.addNetworkAsset(hostname, ip, iface, vlanId, role, routeNote)
+            .onSuccess { showMessage("Added IPAM asset ${it.hostname}.") }
+            .onFailure { showMessage(it.message ?: "Invalid asset.") }
+
+    suspend fun proposeDevOpsNetworkChange(title: String, targetDevice: String, diffNote: String, rollbackPlan: String) =
+        devops.proposeNetworkChange(title, targetDevice, diffNote, rollbackPlan)
+
+    suspend fun approveDevOpsNetworkChange(change: com.example.lifeos.domain.devops.NetworkChangeRecord) =
+        devops.approveAndApplyNetworkChange(change, explicitApproval = true)
+            .onSuccess { showMessage("Approved & applied '${it.title}'.") }
+            .onFailure { showMessage(it.message ?: "Approval required.") }
+
+    suspend fun saveDevOpsServerHost(name: String, host: String, port: Int, probeType: String, gatewayUrl: String, osAndRole: String, maintWindow: String) =
+        devops.saveServerHost(name, host, port, probeType, gatewayUrl, osAndRole, maintWindow)
+            .onSuccess { showMessage("Added host ${it.name} (read-only default).") }
+            .onFailure { showMessage(it.message ?: "Invalid host.") }
+
+    suspend fun probeDevOpsServerHost(server: com.example.lifeos.domain.devops.ServerHostRecord) {
+        val updated = devops.probeHost(server)
+        showMessage("${updated.name}: ${if (updated.lastReachable == true) "UP" else "DOWN"} (${updated.lastLatencyMs ?: 0}ms)")
+    }
+
+    suspend fun addDevOpsSecOpsItem(title: String, category: String, severity: String, asset: String, cve: String, plan: String) =
+        devops.addSecurityOpsItem(title, category, severity, asset, cve, plan)
+            .onSuccess { showMessage("Logged ${it.severity} security item.") }
+            .onFailure { showMessage(it.message ?: "Invalid security item.") }
+
+    suspend fun advanceDevOpsSecOpsStatus(item: com.example.lifeos.domain.devops.SecurityOpsItem, nextStatus: String) {
+        devops.advanceSecOpsStatus(item, nextStatus)
+        showMessage("Updated '${item.title}' -> $nextStatus.")
+    }
+
+    suspend fun createDevOpsDeployment(service: String, version: String, env: String, commitSha: String, rollbackTag: String) =
+        devops.createDeploymentProposal(service, version, env, commitSha, rollbackTag)
+            .onSuccess { showMessage("Queued release ${it.serviceName} ${it.versionTag} for approval.") }
+            .onFailure { showMessage(it.message ?: "Invalid deployment proposal.") }
+
+    suspend fun transitionDevOpsDeployment(dep: com.example.lifeos.domain.devops.DeploymentRecord, targetStatus: String, explicitApproval: Boolean) =
+        devops.transitionDeployment(dep, targetStatus, explicitApproval)
+            .onSuccess { showMessage("${it.serviceName} ${it.versionTag} -> ${it.status}.") }
+            .onFailure { showMessage(it.message ?: "Approval required.") }
+
+    suspend fun deleteDevOpsRecord(id: String) = devops.removeRecord(id)
+
+    // ===================== DOCUMENT INTELLIGENCE STUDIO =====================
+
+    suspend fun importDocumentFromUri(uri: android.net.Uri, isConfidential: Boolean = false): Result<com.example.lifeos.domain.docs.DocumentRecord> =
+        docsDelegate.importDocumentFromUri(uri, isConfidential)
+            .onSuccess { showMessage("Imported '${it.title}' (${it.format.label}).") }
+            .onFailure { showMessage(it.message ?: "Failed to import document.") }
+
+    suspend fun createWrittenDocument(
+        title: String,
+        template: com.example.lifeos.domain.docs.WritingTemplateType? = null,
+        initialContent: String? = null,
+        isConfidential: Boolean = false,
+    ): com.example.lifeos.domain.docs.DocumentRecord =
+        docsDelegate.createWrittenDocument(title, template, initialContent, isConfidential)
+            .also { showMessage("Saved document '${it.title}'.") }
+
+    suspend fun saveDocumentRevision(
+        doc: com.example.lifeos.domain.docs.DocumentRecord,
+        newTitle: String,
+        newContent: String,
+        changeSummary: String,
+        isConfidential: Boolean,
+    ): com.example.lifeos.domain.docs.DocumentRecord =
+        docsDelegate.saveDocumentRevision(doc, newTitle, newContent, changeSummary, isConfidential)
+            .also { showMessage("Saved revision v${it.versions.size} of '${it.title}'.") }
+
+    suspend fun saveDocumentToSecondBrain(doc: com.example.lifeos.domain.docs.DocumentRecord): Result<String> =
+        docsDelegate.saveDocumentToSecondBrain(doc)
+            .onSuccess { showMessage("Saved summary note to Second Brain.") }
+            .onFailure { showMessage(it.message ?: "Export blocked.") }
+
+    suspend fun deleteDocument(id: String) {
+        docsDelegate.deleteDocument(id)
+        showMessage("Deleted document.")
+    }
+
+    // ===================== OPPORTUNITY INTELLIGENCE =====================
+
+    suspend fun syncLiveOpportunities(query: String): Result<Int> {
+        val res = opportunityClient.fetchLiveOpportunities(query)
+        return res.map { fetched ->
+            val existing = store.list<com.example.lifeos.domain.opportunities.OpportunityRecord>("opportunities")
+            val deduped = com.example.lifeos.domain.opportunities.OpportunityIntelligenceEngine.deduplicate(existing, fetched)
+            deduped.forEach { raw ->
+                val scored = com.example.lifeos.domain.opportunities.OpportunityIntelligenceEngine.evaluateFit(
+                    raw,
+                    skillsInventory.value,
+                    careerObjectives.value,
+                )
+                store.put("opportunities", scored.id, scored, scored.createdAt)
+            }
+            showMessage("Discovered ${deduped.size} new verified opportunities (${fetched.size - deduped.size} duplicates skipped).")
+            deduped.size
+        }.onFailure {
+            showMessage(it.message ?: "Opportunity discovery feed unavailable.")
+        }
+    }
+
+    suspend fun addManualOpportunity(
+        title: String,
+        organization: String,
+        category: com.example.lifeos.domain.opportunities.OpportunityCategory,
+        deadlineDate: String? = null,
+        requiredSkills: List<String> = emptyList(),
+    ): com.example.lifeos.domain.opportunities.OpportunityRecord {
+        val raw = com.example.lifeos.domain.opportunities.OpportunityRecord(
+            id = UUID.randomUUID().toString(),
+            title = title.trim(),
+            organization = organization.trim(),
+            category = category,
+            deadlineDate = deadlineDate,
+            requiredSkills = requiredSkills,
+        )
+        val scored = com.example.lifeos.domain.opportunities.OpportunityIntelligenceEngine.evaluateFit(
+            raw,
+            skillsInventory.value,
+            careerObjectives.value,
+        )
+        store.put("opportunities", scored.id, scored, scored.createdAt)
+        showMessage("Added '${scored.title}' (${scored.fitScore}% skill fit).")
+        return scored
+    }
+
+    suspend fun rescoreAllOpportunities() {
+        val list = store.list<com.example.lifeos.domain.opportunities.OpportunityRecord>("opportunities")
+        list.forEach { opp ->
+            val scored = com.example.lifeos.domain.opportunities.OpportunityIntelligenceEngine.evaluateFit(
+                opp,
+                skillsInventory.value,
+                careerObjectives.value,
+            )
+            store.put("opportunities", scored.id, scored, scored.createdAt)
+        }
+        showMessage("Re-scored ${list.size} opportunity record(s).")
+    }
+
+    suspend fun advanceOpportunityStage(
+        opp: com.example.lifeos.domain.opportunities.OpportunityRecord,
+        nextStage: com.example.lifeos.domain.opportunities.OpportunityStage,
+        outcomeResult: String = opp.outcomeResult,
+    ) {
+        val updated = opp.copy(stage = nextStage, outcomeResult = outcomeResult, updatedAt = System.currentTimeMillis())
+        store.put("opportunities", updated.id, updated, updated.createdAt)
+        showMessage("'${updated.title}' moved to ${nextStage.label}.")
+    }
+
+    suspend fun convertOpportunityToGoalAndTasks(opp: com.example.lifeos.domain.opportunities.OpportunityRecord): String {
+        val goalId = createGoal(
+            title = "Win Opportunity: ${opp.title}",
+            description = "${opp.category.label} at ${opp.organization.ifBlank { opp.sourceName }}",
+            category = "career",
+            priority = if (opp.fitScore >= 70) "high" else "medium",
+            motivation = "Fit score ${opp.fitScore}%",
+            targetDate = opp.deadlineDate,
+            outcome = Outcome(description = "Application accepted", metric = "Prep checklist", unit = "steps", targetValue = 3.0, currentValue = 0.0),
+        )
+        val steps = opp.prepChecklist.ifEmpty { listOf("Prepare application package", "Submit before deadline") }
+        steps.forEach { step -> addTask(step, goalId = goalId, dueAt = opp.deadlineDate ?: todayDateKey(), estimatedMinutes = 45) }
+        val updated = opp.copy(linkedGoalId = goalId, stage = com.example.lifeos.domain.opportunities.OpportunityStage.PREPARED, updatedAt = System.currentTimeMillis())
+        store.put("opportunities", updated.id, updated, updated.createdAt)
+        showMessage("Created Goal & ${steps.size} prep task(s) for '${opp.title}'.")
+        return goalId
+    }
+
+    suspend fun deleteOpportunity(id: String) = store.remove(id)
+
+    // ===================== LIFE EXPERIMENTS LAB =====================
+
+    suspend fun createLifeExperiment(
+        title: String,
+        domain: com.example.lifeos.domain.experiments.ExperimentDomain,
+        hypothesis: String,
+        independentVar: String,
+        dependentVar: String,
+        baselineValue: Double,
+        targetValue: Double,
+        unit: String,
+        durationDays: Int = 14,
+    ): com.example.lifeos.domain.experiments.LifeExperiment {
+        val now = System.currentTimeMillis()
+        val exp = com.example.lifeos.domain.experiments.LifeExperiment(
+            id = UUID.randomUUID().toString(),
+            title = title.trim(),
+            domain = domain,
+            hypothesis = hypothesis.trim(),
+            independentVariable = independentVar.trim(),
+            dependentVariable = dependentVar.trim(),
+            baselineValue = baselineValue,
+            targetValue = targetValue,
+            unit = unit,
+            durationDays = durationDays,
+            startDate = todayDateKey(),
+            createdAt = now,
+            updatedAt = now,
+        )
+        store.put("life_experiments", exp.id, exp, now)
+        showMessage("Launched experiment '${exp.title}'.")
+        return exp
+    }
+
+    suspend fun logExperimentObservation(
+        exp: com.example.lifeos.domain.experiments.LifeExperiment,
+        measuredValue: Double,
+        note: String = "",
+    ) {
+        val obs = com.example.lifeos.domain.experiments.ExperimentObservation(
+            id = UUID.randomUUID().toString(),
+            dateKey = todayDateKey(),
+            measuredValue = measuredValue,
+            note = note.trim(),
+        )
+        val updated = exp.copy(
+            observations = exp.observations + obs,
+            updatedAt = System.currentTimeMillis(),
+        )
+        store.put("life_experiments", updated.id, updated, updated.createdAt)
+        showMessage("Logged ${measuredValue} ${exp.unit} for '${exp.title}'.")
+    }
+
+    suspend fun concludeExperiment(
+        exp: com.example.lifeos.domain.experiments.LifeExperiment,
+        decisionOutcome: String,
+        conclusionNote: String,
+    ) {
+        val updated = exp.copy(
+            status = "COMPLETED",
+            decisionOutcome = decisionOutcome,
+            conclusionNote = conclusionNote,
+            updatedAt = System.currentTimeMillis(),
+        )
+        store.put("life_experiments", updated.id, updated, updated.createdAt)
+        if (decisionOutcome == "ADOPTED") {
+            addTask("Adopt protocol: ${exp.independentVariable} (from ${exp.title})", dueAt = todayDateKey(), estimatedMinutes = 20)
+        }
+        showMessage("Experiment concluded ($decisionOutcome).")
+    }
+
+    suspend fun deleteExperiment(id: String) = store.remove(id)
+
+    // ===================== MEETING INTELLIGENCE & SM-2 SPACED REPETITION =====================
+
+    suspend fun createMeetingRecord(
+        title: String,
+        dateKey: String,
+        startTimeLabel: String,
+        timeZoneId: String,
+        agendaItems: List<String>,
+    ): com.example.lifeos.domain.meetings.MeetingRecord {
+        val now = System.currentTimeMillis()
+        val cleanTitle = title.trim().ifBlank { "Untitled Meeting" }
+        val rec = com.example.lifeos.domain.meetings.MeetingRecord(
+            id = UUID.randomUUID().toString(),
+            title = cleanTitle,
+            dateKey = dateKey.trim().ifBlank { todayDateKey() },
+            startTimeLabel = startTimeLabel.trim().ifBlank { "09:00" },
+            timeZoneId = timeZoneId,
+            agendaItems = agendaItems,
+            prepChecklist = com.example.lifeos.domain.meetings.MeetingIntelligenceEngine.defaultPrepChecklist(cleanTitle),
+            createdAt = now,
+            updatedAt = now,
+        )
+        store.put("meetings", rec.id, rec, now)
+        showMessage("Created meeting '${rec.title}'.")
+        return rec
+    }
+
+    suspend fun deleteMeetingRecord(id: String) = store.remove(id)
+
+    suspend fun toggleMeetingPrepItem(meeting: com.example.lifeos.domain.meetings.MeetingRecord, prepId: String) {
+        val next = meeting.prepChecklist.map { if (it.id == prepId) it.copy(done = !it.done) else it }
+        store.put("meetings", meeting.id, meeting.copy(prepChecklist = next, updatedAt = System.currentTimeMillis()), meeting.createdAt)
+    }
+
+    suspend fun updateMeetingConsent(meeting: com.example.lifeos.domain.meetings.MeetingRecord, granted: Boolean) {
+        store.put("meetings", meeting.id, meeting.copy(transcriptConsentGranted = granted, updatedAt = System.currentTimeMillis()), meeting.createdAt)
+        showMessage(if (granted) "Transcript recording consent logged." else "Transcript recording disabled.")
+    }
+
+    suspend fun saveAndExtractMeetingNotes(
+        meeting: com.example.lifeos.domain.meetings.MeetingRecord,
+        notes: String,
+        transcript: String,
+    ): com.example.lifeos.domain.meetings.MeetingRecord {
+        val combined = listOf(notes.trim(), transcript.trim()).filter { it.isNotEmpty() }.joinToString("\n")
+        val extracted = com.example.lifeos.domain.meetings.MeetingIntelligenceEngine.extractActionItemsAndDecisions(
+            notesAndTranscript = combined,
+            defaultDueDate = meeting.dateKey,
+        )
+        val mergedActions = (meeting.actionItems + extracted.actionItems).distinctBy { it.title.lowercase().trim() }
+        val mergedDecisions = (meeting.decisions + extracted.decisions).distinct()
+        val updated = meeting.copy(
+            notes = notes,
+            transcript = transcript,
+            decisions = mergedDecisions,
+            actionItems = mergedActions,
+            updatedAt = System.currentTimeMillis(),
+        )
+        store.put("meetings", updated.id, updated, meeting.createdAt)
+        showMessage("Extracted ${extracted.decisions.size} decision(s) & ${extracted.actionItems.size} action item(s).")
+        return updated
+    }
+
+    suspend fun appendMeetingTranscript(meeting: com.example.lifeos.domain.meetings.MeetingRecord, spoken: String) {
+        if (!meeting.transcriptConsentGranted) {
+            showMessage("Enable participant recording consent before appending live transcript.")
+            return
+        }
+        val clean = spoken.trim()
+        if (clean.isEmpty()) return
+        val nextTranscript = listOf(meeting.transcript.trim(), clean).filter { it.isNotEmpty() }.joinToString("\n")
+        saveAndExtractMeetingNotes(meeting, meeting.notes, nextTranscript)
+    }
+
+    suspend fun convertMeetingActionToTask(
+        meeting: com.example.lifeos.domain.meetings.MeetingRecord,
+        action: com.example.lifeos.domain.meetings.MeetingActionItem,
+    ): String {
+        val taskId = addTask(
+            title = action.title,
+            dueAt = action.dueDate.ifBlank { meeting.dateKey },
+            estimatedMinutes = 30,
+            notes = "From meeting: ${meeting.title}",
+        )
+        val nextActions = meeting.actionItems.map { if (it.id == action.id) it.copy(convertedTaskId = taskId) else it }
+        store.put("meetings", meeting.id, meeting.copy(actionItems = nextActions, updatedAt = System.currentTimeMillis()), meeting.createdAt)
+        showMessage("Converted action item to Planner task.")
+        return taskId
+    }
+
+    suspend fun generateSm2CardsForBook(book: Book, progress: BookProgress?): Int {
+        val existing = store.list<com.example.lifeos.domain.library.Sm2Flashcard>("sm2_flashcards")
+        val created = com.example.lifeos.domain.library.SpacedRepetitionEngine.buildCardsFromBook(
+            book = book,
+            progress = progress,
+            existingCards = existing,
+            todayKey = todayDateKey(),
+        )
+        created.forEach { card -> store.put("sm2_flashcards", card.id, card) }
+        showMessage(if (created.isNotEmpty()) "Generated ${created.size} SM-2 flashcard(s) for '${book.title}'." else "All flashcards for '${book.title}' already exist.")
+        return created.size
+    }
+
+    suspend fun gradeFlashcard(card: com.example.lifeos.domain.library.Sm2Flashcard, quality: Int) {
+        val updated = com.example.lifeos.domain.library.SpacedRepetitionEngine.reviewCard(card, quality)
+        store.put("sm2_flashcards", updated.id, updated)
+        showMessage("Next review in ${updated.intervalDays}d (${updated.nextReviewDateKey}).")
+    }
 }

@@ -405,4 +405,59 @@ class LifeosIntegrationsDelegate(
     }
 
     suspend fun deleteTimeBlock(id: String) = repo.store.remove(id)
+
+    suspend fun createExternalCalendarEventWithConfirmation(
+        account: ConnectedAccountRecord,
+        title: String,
+        startMillis: Long,
+        endMillis: Long,
+        location: String = "",
+        description: String = "",
+        timeZoneId: String = ZoneId.systemDefault().id,
+        explicitUserConfirmation: Boolean,
+    ): Result<ExternalCalendarEvent> {
+        val res = client.createExternalCalendarEventConfirmed(
+            account = account,
+            title = title,
+            startMillis = startMillis,
+            endMillis = endMillis,
+            location = location,
+            description = description,
+            timeZoneId = timeZoneId,
+            explicitUserConfirmation = explicitUserConfirmation,
+        )
+        res.onSuccess { ev ->
+            repo.store.put("external_calendar_events", ev.id, ev)
+            repo.store.logAudit("integrations", "info", "Created calendar event '${ev.title}' on ${account.provider.label}")
+        }
+        return res
+    }
+
+    suspend fun updateExternalCalendarEventWithConfirmation(
+        account: ConnectedAccountRecord,
+        event: ExternalCalendarEvent,
+        title: String,
+        startMillis: Long,
+        endMillis: Long,
+        location: String = "",
+        description: String = "",
+        timeZoneId: String = ZoneId.systemDefault().id,
+        explicitUserConfirmation: Boolean,
+    ): Result<ExternalCalendarEvent> {
+        val res = client.updateExternalCalendarEventConfirmed(
+            account = account,
+            externalEventId = event.externalEventId,
+            title = title,
+            startMillis = startMillis,
+            endMillis = endMillis,
+            location = location,
+            description = description,
+            timeZoneId = timeZoneId,
+            explicitUserConfirmation = explicitUserConfirmation,
+        )
+        res.onSuccess { updated ->
+            repo.store.put("external_calendar_events", updated.id, updated)
+        }
+        return res
+    }
 }

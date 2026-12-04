@@ -398,6 +398,116 @@ internal object AgentSpecialistRunners {
                     }
                 }
             }
+
+            AgentId.NETWORK_OPERATIONS -> {
+                tryTool(AgentTool.READ_DEVOPS, "Audit GitHub repos, VLAN plans & deployments") {
+                    findings += "IT/DevOps posture: ${snapshot.githubReposCount} repo(s), ${snapshot.networkAssetsCount} tracked host/network asset(s), ${snapshot.deploymentsCount} deployment record(s)."
+                    if (snapshot.deploymentsCount > 0) {
+                        handoffs += "Notified System Reliability Agent to monitor post-deployment readiness."
+                    }
+                    "Audited DevOps & network state"
+                }
+            }
+
+            AgentId.DOCUMENT_INTELLIGENCE -> {
+                tryTool(AgentTool.READ_DOCUMENTS, "Review Document Studio library & confidentiality fences") {
+                    findings += "Document Studio: ${snapshot.documentsCount} imported/authored document(s) (${snapshot.confidentialDocsCount} marked confidential & excluded from search/AI)."
+                    if (snapshot.documentsCount > snapshot.confidentialDocsCount) {
+                        handoffs += "Available public document summaries shared with Knowledge Agent for cross-linking."
+                    }
+                    "Scanned ${snapshot.documentsCount} documents"
+                }
+            }
+
+            AgentId.TRAVEL_INTELLIGENCE -> {
+                tryTool(AgentTool.READ_CALENDAR_MEETINGS, "Check itinerary & timezone events") {
+                    val travelEvents = snapshot.upcomingMeetingsCount
+                    findings += "Calendar & travel horizon: $travelEvents scheduled external/time-zoned event(s) and ${snapshot.tasks.count { !isClosedTask(it) && (it.title.contains("travel", true) || it.title.contains("flight", true)) }} travel task(s)."
+                    "Checked travel readiness"
+                }
+            }
+
+            AgentId.HEALTH_WELLNESS -> {
+                tryTool(AgentTool.READ_WELLBEING, "Assess energy, stress, sleep & experiment signals") {
+                    val wb = summarizeWellbeing(snapshot.wellbeingEntries, 7, nowMillis)
+                    val eLabel = wb.avgEnergy?.let { "%.1f/5".format(it) } ?: "n/a"
+                    val sLabel = wb.avgStress?.let { "%.1f/5".format(it) } ?: "n/a"
+                    findings += "7-day wellness: avg energy $eLabel, avg stress $sLabel, burnoutRisk=${wb.burnoutRisk}, active experiments=${snapshot.activeExperimentsCount}."
+                    if (wb.burnoutRisk) {
+                        handoffs += "Alerted Productivity Agent to cap deep-work load and insert recovery breaks."
+                    }
+                    "Audited wellness & recovery state"
+                }
+            }
+
+            AgentId.COMMUNICATION_SPECIALIST -> {
+                tryTool(AgentTool.READ_COMMUNICATIONS, "Triage synced inbox & drafts") {
+                    findings += "Communications: ${snapshot.emailsCount} synced email(s) across ${snapshot.connectedAccountsCount} connected account(s)."
+                    if (snapshot.emailsCount > 0) {
+                        handoffs += "Flagged high-signal correspondence to Productivity & Meeting Intelligence Agents (outbound sends remain approval-gated)."
+                    }
+                    "Triaged ${snapshot.emailsCount} messages"
+                }
+            }
+
+            AgentId.ASSET_MANAGEMENT -> {
+                tryTool(AgentTool.READ_DEVOPS, "Audit infrastructure & hardware inventory") {
+                    findings += "Asset ledger: ${snapshot.networkAssetsCount} infrastructure/endpoint asset(s) tracked; ${snapshot.experimentsCount} active/archived lab protocols."
+                    "Reviewed ${snapshot.networkAssetsCount} assets"
+                }
+            }
+
+            AgentId.MEETING_INTELLIGENCE -> {
+                tryTool(AgentTool.READ_CALENDAR_MEETINGS, "Analyze upcoming meetings & prep blocks") {
+                    findings += "Meeting intelligence: ${snapshot.upcomingMeetingsCount} external calendar event(s) queued for prep notes and action-item extraction."
+                    if (snapshot.upcomingMeetingsCount > 0) {
+                        handoffs += "Passed upcoming meeting commitments to Productivity Agent for time-block protection."
+                    }
+                    "Reviewed ${snapshot.upcomingMeetingsCount} calendar events"
+                }
+            }
+
+            AgentId.OPPORTUNITY_DISCOVERY -> {
+                val topOpp = snapshot.opportunities.maxByOrNull { it.fitScore }
+                tryTool(AgentTool.READ_OPPORTUNITIES, "Score open opportunities against skill inventory") {
+                    findings += "Opportunity pipeline: ${snapshot.opportunities.size} tracked record(s)${topOpp?.let { "; top fit '${it.title}' (${it.fitScore}%)" } ?: ""}."
+                    if (topOpp != null && topOpp.fitScore >= 65) {
+                        handoffs += "Passed high-fit opportunity '${topOpp.title}' (${topOpp.fitScore}%) to Career & Strategy Agents."
+                    }
+                    "Evaluated ${snapshot.opportunities.size} opportunities"
+                }
+                if (topOpp != null && topOpp.fitScore >= 70 && topOpp.linkedGoalId.isNullOrBlank()) {
+                    tryTool(AgentTool.PROPOSE_OPPORTUNITY_ACTION, "Queue prep task for top-fit opportunity") {
+                        proposals += CoachFormat.validateProposal(
+                            AiProposal(
+                                id = UUID.randomUUID().toString(),
+                                createdAt = nowMillis,
+                                updatedAt = nowMillis,
+                                messageId = runId,
+                                actionType = "CREATE_TASKS",
+                                title = "Prepare application for ${topOpp.title}",
+                                explanation = "Opportunity Discovery Agent found a ${topOpp.fitScore}% skill match with no active goal link.",
+                                sourceContext = "Multi-Agent Council (Opportunity Discovery)",
+                                priority = "high",
+                                dueDate = topOpp.deadlineDate ?: todayDateKey(nowMillis),
+                                estimatedMinutes = 45,
+                                dedupKey = "AGENT_OPP_PREP_${topOpp.id}",
+                            ),
+                        )
+                        "Proposed opportunity prep task"
+                    }
+                }
+            }
+
+            AgentId.INTEGRATION_DATA_SYNC -> {
+                tryTool(AgentTool.READ_SYNC_STATUS, "Verify connected accounts & pending local-cloud sync queue") {
+                    findings += "Sync & integrations: ${snapshot.connectedAccountsCount} external account(s), ${snapshot.pendingSyncCount} local record(s) queued for two-way merge sync."
+                    if (snapshot.pendingSyncCount > 0) {
+                        handoffs += "Recommended running incremental merge sync via Cloud Sync to clear ${snapshot.pendingSyncCount} dirty item(s)."
+                    }
+                    "Audited sync queue (${snapshot.pendingSyncCount} pending)"
+                }
+            }
         }
     }
 }

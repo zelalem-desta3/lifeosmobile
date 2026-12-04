@@ -234,8 +234,8 @@ class LifeosXIntelligenceTest {
             privacy = IntelligencePrivacyConfig(),
             perms = AgentPermissionConfig(useGeminiEnrichment = false),
         )
-        assertEquals(15, AgentId.entries.size)
-        assertEquals(15, orch.plan.contributions.size)
+        assertEquals(24, AgentId.entries.size)
+        assertEquals(24, orch.plan.contributions.size)
         assertEquals(AgentId.CHIEF_INTELLIGENCE, orch.plan.contributions.first().agent)
 
         val baseline = TwinAssumptions(monthlyIncome = 6000.0, monthlyFixedExpenses = 3200.0, debtBalance = 4000.0, debtAprPct = 8.0)

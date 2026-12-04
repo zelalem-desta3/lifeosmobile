@@ -82,6 +82,15 @@ enum class AgentId(val displayName: String, val responsibility: String) {
     AUTOMATION("Automation Agent", "Workflow safety verification, trigger tuning & autonomy boundary checks"),
     SYSTEM_RELIABILITY("System Reliability Agent", "Database health, worker latency, backup readiness & telemetry audit"),
     ACCOUNTABILITY("Accountability Agent", "Execution follow-through, check-in cadence & milestone verification"),
+    NETWORK_OPERATIONS("Network Operations Agent", "CIDR/VLAN planning, endpoint topology hygiene & change-window readiness"),
+    DOCUMENT_INTELLIGENCE("Document Intelligence Agent", "Imported document extraction, version diffs & confidentiality enforcement"),
+    TRAVEL_INTELLIGENCE("Travel Intelligence Agent", "Itinerary readiness, multi-timezone alignment & travel logistics tasks"),
+    HEALTH_WELLNESS("Health & Wellness Agent", "Sleep, energy, stress balance, burnout prevention & recovery pacing"),
+    COMMUNICATION_SPECIALIST("Communication Specialist Agent", "Inbox triage, thread summarization & approval-gated response drafts"),
+    ASSET_MANAGEMENT("Asset Management Agent", "Hardware/network asset lifecycle, warranty tracking & infrastructure inventory"),
+    MEETING_INTELLIGENCE("Meeting Intelligence Agent", "Agenda readiness, schedule conflict screening & action-item follow-through"),
+    OPPORTUNITY_DISCOVERY("Opportunity Discovery Agent", "Grants, jobs & research opportunity scoring, deadline watch & prep pipelines"),
+    INTEGRATION_DATA_SYNC("Integration & Sync Agent", "Connected accounts audit, pending sync queue & two-way merge integrity"),
 }
 
 @Serializable
@@ -114,6 +123,13 @@ enum class AgentTool {
     READ_SECURITY_POSTURE,
     READ_AUTOMATION,
     READ_SYSTEM_HEALTH,
+    READ_DEVOPS,
+    READ_DOCUMENTS,
+    READ_OPPORTUNITIES,
+    READ_COMMUNICATIONS,
+    READ_CALENDAR_MEETINGS,
+    READ_SYNC_STATUS,
+    READ_EXPERIMENTS,
     PROPOSE_GOAL,
     PROPOSE_MILESTONE,
     PROPOSE_TASKS,
@@ -123,9 +139,44 @@ enum class AgentTool {
     PROPOSE_LEARNING_PROJECT,
     PROPOSE_PROJECT_ACTION,
     PROPOSE_BUDGET_ACTION,
+    PROPOSE_OPPORTUNITY_ACTION,
     LINK_KNOWLEDGE_EDGE,
     ORCHESTRATE_DELEGATION,
 }
+
+@Serializable
+enum class AgentExecutionMode {
+    SEQUENTIAL,
+    PARALLEL,
+}
+
+@Serializable
+data class AgentMessageEnvelope(
+    val id: String,
+    val runId: String,
+    val fromAgent: AgentId,
+    val toAgent: AgentId,
+    val topic: String,
+    val payload: String,
+    val priority: String = "normal",
+    val status: String = "DELIVERED",
+    val createdAt: Long,
+)
+
+@Serializable
+data class AgentQueueRunState(
+    val runId: String,
+    val objective: String,
+    val mode: AgentExecutionMode,
+    val status: String, // RUNNING | COMPLETED | CANCELLED | PARTIAL
+    val totalAgents: Int,
+    val completedAgents: Int,
+    val activeAgent: String = "",
+    val totalDurationMs: Long = 0L,
+    val estimatedTokens: Int = 0,
+    val cancelled: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
 
 @Serializable
 data class AgentPermissionConfig(
@@ -163,6 +214,10 @@ data class ConsolidatedAgentPlan(
     val contributions: List<AgentContribution>,
     val proposals: List<AiProposal>,
     val generatedAt: Long,
+    val executionMode: AgentExecutionMode = AgentExecutionMode.SEQUENTIAL,
+    val totalDurationMs: Long = 0L,
+    val estimatedTokens: Int = 0,
+    val cancelled: Boolean = false,
 )
 
 // ===================== PHASE 9.3: PREDICTIVE LIFE INTELLIGENCE =====================

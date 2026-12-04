@@ -248,6 +248,36 @@ fun DigitalTwinScreen(
                 }
             }
 
+            val fourResource = remember(baseline, alt, goals, tasks) {
+                com.example.lifeos.domain.twin.DigitalTwinEngine.analyzeFourResourcesAndTradeoffs(
+                    baseline = baseline,
+                    alternative = alt,
+                    activeGoalsCount = goals.count { it.status == "active" },
+                    openTasksCount = tasks.count { it.status != "completed" },
+                )
+            }
+            LifeosCard(accentBorder = if (fourResource.workloadFeasible) c.accent else c.warn, testTag = "twin_four_resource_card") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Eyebrow("4-RESOURCE ALLOCATION & TRADE-OFFS")
+                    StatusPill("${fourResource.longTermAlignmentPct}% aligned", if (fourResource.workloadFeasible) "accent" else "warn")
+                }
+                Text(fourResource.feasibilityVerdict, style = MaterialTheme.typography.bodyMedium, color = c.text)
+                MutedText("Opportunity Cost: ${fourResource.opportunityCostSummary}")
+                fourResource.slices.forEach { s ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${s.resource}: ${s.projectedLoad}", style = MaterialTheme.typography.bodySmall, color = c.text)
+                            MutedText("${s.utilizationPct}% · ${s.feasibilityNote}")
+                        }
+                        ProgressBar(fraction = (s.utilizationPct / 100f).coerceIn(0f, 1f))
+                    }
+                }
+                Eyebrow("LEARNING PATH COMPARISON")
+                fourResource.learningPaths.forEach { lp ->
+                    MutedText("${lp.pathName}: ~${lp.weeksToTarget}w @ ${lp.weeklyHours}h/wk — ${lp.opportunityCostNote}")
+                }
+            }
+
             val selectedForCompare = savedScenarios.filter { it.id in compareIds }
             if (selectedForCompare.isNotEmpty()) {
                 val leftEntity = selectedForCompare.first()

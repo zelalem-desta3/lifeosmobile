@@ -242,6 +242,9 @@ data class BookProgress(
     val dailyGoalMinutes: Int = 20,
     val minutesReadToday: Int = 0,
     val lastReadDateKey: String? = null,
+    val linkedGoalId: String? = null,
+    val linkedSkillId: String? = null,
+    val challengeTargetBooks: Int = 12,
 )
 
 // Bundled assets models

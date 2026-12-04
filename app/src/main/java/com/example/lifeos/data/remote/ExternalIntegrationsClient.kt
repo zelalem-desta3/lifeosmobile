@@ -468,6 +468,202 @@ class ExternalIntegrationsClient(
         }
     }
 
+    suspend fun createExternalCalendarEventConfirmed(
+        account: ConnectedAccountRecord,
+        title: String,
+        startMillis: Long,
+        endMillis: Long,
+        location: String = "",
+        description: String = "",
+        timeZoneId: String = ZoneId.systemDefault().id,
+        explicitUserConfirmation: Boolean,
+    ): Result<ExternalCalendarEvent> = withContext(Dispatchers.IO) {
+        if (!explicitUserConfirmation) {
+            return@withContext Result.failure(SecurityException("Explicit user confirmation is required before writing to external calendar."))
+        }
+        val token = secureStorage.getIntegrationAccessToken(account.id)
+        if (token.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("No active OAuth token for ${account.email}."))
+        }
+        val media = "application/json; charset=utf-8".toMediaType()
+        val zone = runCatching { ZoneId.of(timeZoneId) }.getOrElse { ZoneId.systemDefault() }
+        val startIso = Instant.ofEpochMilli(startMillis).atZone(zone).toOffsetDateTime().toString()
+        val endIso = Instant.ofEpochMilli(endMillis).atZone(zone).toOffsetDateTime().toString()
+        val dateKey = Instant.ofEpochMilli(startMillis).atZone(zone).toLocalDate().toString()
+
+        when (account.provider) {
+            IntegrationProvider.GOOGLE_CALENDAR -> {
+                val payload = JsonObject(
+                    mapOf(
+                        "summary" to JsonPrimitive(title.trim()),
+                        "location" to JsonPrimitive(location.trim()),
+                        "description" to JsonPrimitive(description.trim()),
+                        "start" to JsonObject(mapOf("dateTime" to JsonPrimitive(startIso), "timeZone" to JsonPrimitive(zone.id))),
+                        "end" to JsonObject(mapOf("dateTime" to JsonPrimitive(endIso), "timeZone" to JsonPrimitive(zone.id))),
+                    ),
+                ).toString()
+                val req = Request.Builder()
+                    .url("$googleCalendarApiBase/calendars/primary/events")
+                    .addHeader("authorization", "Bearer $token")
+                    .post(payload.toRequestBody(media))
+                    .build()
+                runCatching {
+                    http.newCall(req).execute().use { res ->
+                        if (!res.isSuccessful) throw IllegalStateException("Google Calendar write failed (${res.code})")
+                        val obj = json.parseToJsonElement(res.body?.string().orEmpty()).jsonObject
+                        val extId = obj["id"]?.jsonPrimitive?.content ?: UUID.randomUUID().toString()
+                        ExternalCalendarEvent(
+                            id = "gcal_${account.id}_$extId",
+                            accountId = account.id,
+                            externalEventId = extId,
+                            provider = IntegrationProvider.GOOGLE_CALENDAR,
+                            title = title.trim(),
+                            startMillis = startMillis,
+                            endMillis = endMillis,
+                            dateKey = dateKey,
+                            location = location.trim(),
+                            description = description.trim(),
+                        )
+                    }
+                }
+            }
+            IntegrationProvider.MICROSOFT_OUTLOOK, IntegrationProvider.MICROSOFT_CALENDAR -> {
+                val startLocal = Instant.ofEpochMilli(startMillis).atZone(zone).toLocalDateTime().toString()
+                val endLocal = Instant.ofEpochMilli(endMillis).atZone(zone).toLocalDateTime().toString()
+                val payload = JsonObject(
+                    mapOf(
+                        "subject" to JsonPrimitive(title.trim()),
+                        "body" to JsonObject(mapOf("contentType" to JsonPrimitive("Text"), "content" to JsonPrimitive(description.trim()))),
+                        "start" to JsonObject(mapOf("dateTime" to JsonPrimitive(startLocal), "timeZone" to JsonPrimitive(zone.id))),
+                        "end" to JsonObject(mapOf("dateTime" to JsonPrimitive(endLocal), "timeZone" to JsonPrimitive(zone.id))),
+                        "location" to JsonObject(mapOf("displayName" to JsonPrimitive(location.trim()))),
+                    ),
+                ).toString()
+                val req = Request.Builder()
+                    .url("$microsoftGraphBase/me/events")
+                    .addHeader("authorization", "Bearer $token")
+                    .post(payload.toRequestBody(media))
+                    .build()
+                runCatching {
+                    http.newCall(req).execute().use { res ->
+                        if (!res.isSuccessful) throw IllegalStateException("Microsoft Calendar write failed (${res.code})")
+                        val obj = json.parseToJsonElement(res.body?.string().orEmpty()).jsonObject
+                        val extId = obj["id"]?.jsonPrimitive?.content ?: UUID.randomUUID().toString()
+                        ExternalCalendarEvent(
+                            id = "mcal_${account.id}_$extId",
+                            accountId = account.id,
+                            externalEventId = extId,
+                            provider = account.provider,
+                            title = title.trim(),
+                            startMillis = startMillis,
+                            endMillis = endMillis,
+                            dateKey = dateKey,
+                            location = location.trim(),
+                            description = description.trim(),
+                        )
+                    }
+                }
+            }
+            else -> Result.failure(IllegalStateException("${account.provider.label} does not support calendar write-back."))
+        }
+    }
+
+    suspend fun updateExternalCalendarEventConfirmed(
+        account: ConnectedAccountRecord,
+        externalEventId: String,
+        title: String,
+        startMillis: Long,
+        endMillis: Long,
+        location: String = "",
+        description: String = "",
+        timeZoneId: String = ZoneId.systemDefault().id,
+        explicitUserConfirmation: Boolean,
+    ): Result<ExternalCalendarEvent> = withContext(Dispatchers.IO) {
+        if (!explicitUserConfirmation) {
+            return@withContext Result.failure(SecurityException("Explicit user confirmation is required before updating external calendar event."))
+        }
+        val token = secureStorage.getIntegrationAccessToken(account.id)
+        if (token.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("No active OAuth token for ${account.email}."))
+        }
+        val media = "application/json; charset=utf-8".toMediaType()
+        val zone = runCatching { ZoneId.of(timeZoneId) }.getOrElse { ZoneId.systemDefault() }
+        val startIso = Instant.ofEpochMilli(startMillis).atZone(zone).toOffsetDateTime().toString()
+        val endIso = Instant.ofEpochMilli(endMillis).atZone(zone).toOffsetDateTime().toString()
+        val dateKey = Instant.ofEpochMilli(startMillis).atZone(zone).toLocalDate().toString()
+
+        when (account.provider) {
+            IntegrationProvider.GOOGLE_CALENDAR -> {
+                val payload = JsonObject(
+                    mapOf(
+                        "summary" to JsonPrimitive(title.trim()),
+                        "location" to JsonPrimitive(location.trim()),
+                        "description" to JsonPrimitive(description.trim()),
+                        "start" to JsonObject(mapOf("dateTime" to JsonPrimitive(startIso), "timeZone" to JsonPrimitive(zone.id))),
+                        "end" to JsonObject(mapOf("dateTime" to JsonPrimitive(endIso), "timeZone" to JsonPrimitive(zone.id))),
+                    ),
+                ).toString()
+                val req = Request.Builder()
+                    .url("$googleCalendarApiBase/calendars/primary/events/${URLEncoder.encode(externalEventId, "UTF-8")}")
+                    .addHeader("authorization", "Bearer $token")
+                    .patch(payload.toRequestBody(media))
+                    .build()
+                runCatching {
+                    http.newCall(req).execute().use { res ->
+                        if (!res.isSuccessful) throw IllegalStateException("Google Calendar update failed (${res.code})")
+                        ExternalCalendarEvent(
+                            id = "gcal_${account.id}_$externalEventId",
+                            accountId = account.id,
+                            externalEventId = externalEventId,
+                            provider = IntegrationProvider.GOOGLE_CALENDAR,
+                            title = title.trim(),
+                            startMillis = startMillis,
+                            endMillis = endMillis,
+                            dateKey = dateKey,
+                            location = location.trim(),
+                            description = description.trim(),
+                        )
+                    }
+                }
+            }
+            IntegrationProvider.MICROSOFT_OUTLOOK, IntegrationProvider.MICROSOFT_CALENDAR -> {
+                val startLocal = Instant.ofEpochMilli(startMillis).atZone(zone).toLocalDateTime().toString()
+                val endLocal = Instant.ofEpochMilli(endMillis).atZone(zone).toLocalDateTime().toString()
+                val payload = JsonObject(
+                    mapOf(
+                        "subject" to JsonPrimitive(title.trim()),
+                        "body" to JsonObject(mapOf("contentType" to JsonPrimitive("Text"), "content" to JsonPrimitive(description.trim()))),
+                        "start" to JsonObject(mapOf("dateTime" to JsonPrimitive(startLocal), "timeZone" to JsonPrimitive(zone.id))),
+                        "end" to JsonObject(mapOf("dateTime" to JsonPrimitive(endLocal), "timeZone" to JsonPrimitive(zone.id))),
+                    ),
+                ).toString()
+                val req = Request.Builder()
+                    .url("$microsoftGraphBase/me/events/${URLEncoder.encode(externalEventId, "UTF-8")}")
+                    .addHeader("authorization", "Bearer $token")
+                    .patch(payload.toRequestBody(media))
+                    .build()
+                runCatching {
+                    http.newCall(req).execute().use { res ->
+                        if (!res.isSuccessful) throw IllegalStateException("Microsoft Calendar update failed (${res.code})")
+                        ExternalCalendarEvent(
+                            id = "mcal_${account.id}_$externalEventId",
+                            accountId = account.id,
+                            externalEventId = externalEventId,
+                            provider = account.provider,
+                            title = title.trim(),
+                            startMillis = startMillis,
+                            endMillis = endMillis,
+                            dateKey = dateKey,
+                            location = location.trim(),
+                            description = description.trim(),
+                        )
+                    }
+                }
+            }
+            else -> Result.failure(IllegalStateException("${account.provider.label} does not support calendar update."))
+        }
+    }
+
     private fun parseGraphDateTime(raw: String): Long {
         val norm = if (raw.endsWith("Z") || raw.contains("+")) raw else "${raw.substringBefore('.')}Z"
         return runCatching { Instant.parse(norm).toEpochMilli() }.getOrElse { System.currentTimeMillis() }

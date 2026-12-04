@@ -9,6 +9,7 @@ import com.example.lifeos.data.remote.GeminiClient
 import com.example.lifeos.data.repository.LifeosRepository
 import com.example.lifeos.device.DeviceIntegrationService
 import com.example.lifeos.domain.AchievementDashboardState
+import com.example.lifeos.domain.AgentExecutionMode
 import com.example.lifeos.domain.AgentPermissionConfig
 import com.example.lifeos.domain.agent.AgentWorkspaceSnapshot
 import com.example.lifeos.domain.AutomationAction
@@ -112,6 +113,20 @@ class LifeosNineDelegate(
         executionOutcomes: List<com.example.lifeos.data.db.ExecutionOutcomeEntity> = emptyList(),
         vaultLockEnabled: Boolean = false,
         automationEmergencyDisabled: Boolean = false,
+        documentsCount: Int = 0,
+        confidentialDocsCount: Int = 0,
+        opportunities: List<com.example.lifeos.domain.opportunities.OpportunityRecord> = emptyList(),
+        experimentsCount: Int = 0,
+        activeExperimentsCount: Int = 0,
+        connectedAccountsCount: Int = 0,
+        emailsCount: Int = 0,
+        upcomingMeetingsCount: Int = 0,
+        githubReposCount: Int = 0,
+        networkAssetsCount: Int = 0,
+        deploymentsCount: Int = 0,
+        pendingSyncCount: Int = 0,
+        mode: AgentExecutionMode = AgentExecutionMode.SEQUENTIAL,
+        cancelSignal: () -> Boolean = { false },
     ): ConsolidatedAgentPlan {
         val predictive = PredictiveEngine.evaluateAll(
             goals = goals,
@@ -148,6 +163,18 @@ class LifeosNineDelegate(
             executionOutcomes = executionOutcomes,
             vaultLockEnabled = vaultLockEnabled,
             automationEmergencyDisabled = automationEmergencyDisabled,
+            documentsCount = documentsCount,
+            confidentialDocsCount = confidentialDocsCount,
+            opportunities = opportunities,
+            experimentsCount = experimentsCount,
+            activeExperimentsCount = activeExperimentsCount,
+            connectedAccountsCount = connectedAccountsCount,
+            emailsCount = emailsCount,
+            upcomingMeetingsCount = upcomingMeetingsCount,
+            githubReposCount = githubReposCount,
+            networkAssetsCount = networkAssetsCount,
+            deploymentsCount = deploymentsCount,
+            pendingSyncCount = pendingSyncCount,
         )
         val res = MultiAgentOrchestrator.orchestrate(
             objective = objective,
@@ -156,8 +183,16 @@ class LifeosNineDelegate(
             perms = perms,
             geminiApiKey = geminiApiKey,
             geminiModel = geminiModel,
+            mode = mode,
+            cancelSignal = cancelSignal,
         )
         repo.recordAgentAudits(res.auditEntries)
+        res.messageQueue.forEach { msg ->
+            repo.store.put("agent_messages", msg.id, msg, msg.createdAt)
+        }
+        res.runState?.let { state ->
+            repo.store.put("agent_run_states", state.runId, state, state.updatedAt)
+        }
         res.plan.proposals.forEach { prop ->
             val validated = CoachFormat.validateProposal(prop)
             if (validated.isValid) {

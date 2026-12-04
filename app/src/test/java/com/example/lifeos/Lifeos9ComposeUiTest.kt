@@ -144,6 +144,9 @@ class Lifeos9ComposeUiTest {
         }
         val createdEdge = runBlocking { vm.repo.listKnowledgeEdges().first() }
 
+        composeRule.waitUntil(timeoutMillis = 5000) {
+            composeRule.onAllNodesWithTag("kg_edit_edge_${createdEdge.id}").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("kg_edit_edge_${createdEdge.id}")
             .performScrollTo()
             .performClick()

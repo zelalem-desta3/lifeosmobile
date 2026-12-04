@@ -66,8 +66,12 @@ fun DeviceIntegrationsScreen(
     val snapshot by vm.deviceSnapshot.collectAsStateWithLifecycle()
     val locationRules by vm.locationReminderRules.collectAsStateWithLifecycle()
     val devicePrefs by vm.deviceIntegrationPrefs.collectAsStateWithLifecycle()
+    val healthStatus by vm.healthConnectStatus.collectAsStateWithLifecycle()
 
     var newLocLabel by remember { mutableStateOf("") }
+    var sleepInput by remember { mutableStateOf("7.5") }
+    var activityInput by remember { mutableStateOf("40") }
+    var exerciseInput by remember { mutableStateOf("Strength & Mobility") }
     val fmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
 
     val permLauncher = rememberLauncherForActivityResult(
@@ -245,6 +249,39 @@ fun DeviceIntegrationsScreen(
                         })
                     }
                 }
+            }
+
+            Eyebrow("HEALTH & WELLNESS CONNECT (PRIVACY-GATED)")
+            LifeosCard(accentBorder = c.accentDim, stripeColor = c.accent, testTag = "device_health_connect_card") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(healthStatus.availability.label, style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.weight(1f))
+                    StatusPill(if (healthStatus.availableOnDevice) "Available" else "Manual Fallback", if (healthStatus.availableOnDevice) "accent" else "info")
+                }
+                MutedText(healthStatus.summary)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Include health metrics in AI prompts (opt-in)", style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = healthStatus.privacyAiOptIn,
+                        onCheckedChange = { vm.setHealthAiOptIn(it) },
+                        modifier = Modifier.testTag("device_health_ai_switch"),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LifeosTextField(sleepInput, { sleepInput = it }, "Sleep (hrs)", modifier = Modifier.weight(1f))
+                    LifeosTextField(activityInput, { activityInput = it }, "Activity (min)", modifier = Modifier.weight(1f))
+                }
+                LifeosTextField(exerciseInput, { exerciseInput = it }, "Exercise / Nutrition note")
+                PrimaryBtn(
+                    label = "Log Health Check-In Locally",
+                    onClick = {
+                        vm.logLocalHealthCheckin(
+                            sleepHours = sleepInput.toDoubleOrNull(),
+                            activityMinutes = activityInput.toIntOrNull(),
+                            exerciseNote = exerciseInput,
+                        )
+                    },
+                    testTag = "device_health_log_btn",
+                )
             }
             Spacer(Modifier.height(16.dp))
         }

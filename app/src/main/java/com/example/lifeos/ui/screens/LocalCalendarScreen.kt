@@ -1,15 +1,15 @@
 package com.example.lifeos.ui.screens
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lifeos.domain.integrations.EmailIntelligenceEngine
 import com.example.lifeos.domain.isClosedTask
 import com.example.lifeos.domain.isHabitDelayed
+import com.example.lifeos.domain.meetings.MeetingIntelligenceEngine
 import com.example.lifeos.domain.todayDateKey
 import com.example.lifeos.timer.FocusTimerManager
 import com.example.lifeos.ui.components.DatePickerField
@@ -72,6 +73,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LocalCalendarScreen(
     vm: LifeosViewModel,
@@ -104,6 +106,17 @@ fun LocalCalendarScreen(
     var blockStartHour by remember { mutableIntStateOf(9) }
     var blockDuration by remember { mutableIntStateOf(90) }
     var blockLinkedTaskId by remember { mutableStateOf<String?>(null) }
+
+    // Multi-timezone & external calendar write-back state
+    var selectedZoneId by remember { mutableStateOf(MeetingIntelligenceEngine.supportedTimeZones.first()) }
+    val connectedAccounts by vm.connectedAccounts.collectAsStateWithLifecycle()
+    val calendarAccounts = remember(connectedAccounts) {
+        connectedAccounts.filter { it.status == "CONNECTED" && it.provider.supportsCalendar }
+    }
+    var showExtWriter by remember { mutableStateOf(false) }
+    var extTitle by remember { mutableStateOf("") }
+    var extHour by remember { mutableIntStateOf(14) }
+    var extConfirmChecked by remember { mutableStateOf(false) }
 
     val weekDays = remember {
         val base = LocalDate.now()
@@ -177,9 +190,9 @@ fun LocalCalendarScreen(
                     }
                     if (selectedDate == todayKey) StatusPill("Today", "accent")
                 }
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     weekDays.forEach { (iso, label) ->
                         val chipLabel = if (iso == todayKey) "Today · $label" else label
@@ -187,9 +200,25 @@ fun LocalCalendarScreen(
                     }
                 }
                 DatePickerField(value = selectedDate, onChange = { selectedDate = it }, label = "Jump to any date")
-                MutedText("Planned vs Actual on $selectedDate: ${plannedMinutes}m planned · ${actualMinutes}m logged")
+                MutedText("Timezone view ($selectedZoneId) · Planned vs Actual on $selectedDate: ${plannedMinutes}m planned · ${actualMinutes}m logged")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    MeetingIntelligenceEngine.supportedTimeZones.forEach { tz ->
+                        FilterChipPill(
+                            label = tz.substringAfterLast('/'),
+                            selected = selectedZoneId == tz,
+                            onClick = { selectedZoneId = tz },
+                            testTag = "cal_tz_${tz.substringAfterLast('/')}",
+                        )
+                    }
+                }
 
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     PrimaryBtn(
                         label = if (showBlockBuilder) "Hide Block Builder" else "+ 90m Time Block",
                         icon = Icons.Outlined.Add,
@@ -197,11 +226,24 @@ fun LocalCalendarScreen(
                         testTag = "cal_toggle_block_builder",
                     )
                     SecondaryBtn(
+                        label = "Meetings & Notes",
+                        icon = Icons.Outlined.CalendarMonth,
+                        onClick = { onNavigate(Route.MeetingIntelligence) },
+                        testTag = "cal_open_meetings_btn",
+                    )
+                    SecondaryBtn(
                         label = "External Calendars",
                         icon = Icons.Outlined.CloudSync,
                         onClick = { onNavigate(Route.IntegrationsCenter) },
                         testTag = "cal_open_integrations_btn",
                     )
+                    if (calendarAccounts.isNotEmpty()) {
+                        SecondaryBtn(
+                            label = if (showExtWriter) "Close Sync Write" else "Write External Event",
+                            onClick = { showExtWriter = !showExtWriter },
+                            testTag = "cal_toggle_ext_writer",
+                        )
+                    }
                     if (sessionEmail.isNotBlank()) {
                         SecondaryBtn(
                             label = if (loadingCloud) "Syncing Cloud…" else "Pull Cloud Events",
@@ -229,6 +271,48 @@ fun LocalCalendarScreen(
                 }
             }
 
+            if (showExtWriter && calendarAccounts.isNotEmpty()) {
+                val targetAcc = calendarAccounts.first()
+                LifeosCard(accentBorder = c.warn, stripeColor = c.warn, testTag = "cal_ext_writer_card") {
+                    Eyebrow("CONFIRMATION-GATED CALENDAR WRITE-BACK (${targetAcc.provider.label})")
+                    LifeosTextField(extTitle, { extTitle = it }, "Event title", placeholder = "Architecture Sync", testTag = "cal_ext_title_input")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.Checkbox(
+                            checked = extConfirmChecked,
+                            onCheckedChange = { extConfirmChecked = it },
+                            modifier = Modifier.testTag("cal_ext_confirm_checkbox"),
+                        )
+                        MutedText("Confirm pushing event on $selectedDate (${extHour.toString().padStart(2, '0')}:00 $selectedZoneId) to ${targetAcc.email}")
+                    }
+                    PrimaryBtn(
+                        label = "Push to ${targetAcc.provider.label}",
+                        enabled = extTitle.trim().isNotEmpty() && extConfirmChecked,
+                        onClick = {
+                            scope.launch {
+                                val zone = runCatching { ZoneId.of(selectedZoneId) }.getOrElse { ZoneId.systemDefault() }
+                                val d = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
+                                val startMs = d.atTime(extHour, 0).atZone(zone).toInstant().toEpochMilli()
+                                val endMs = startMs + 3_600_000L
+                                vm.integrations.createExternalCalendarEventWithConfirmation(
+                                    account = targetAcc,
+                                    title = extTitle,
+                                    startMillis = startMs,
+                                    endMillis = endMs,
+                                    timeZoneId = selectedZoneId,
+                                    explicitUserConfirmation = extConfirmChecked,
+                                ).onSuccess {
+                                    vm.showMessage("Synced '${it.title}' to ${targetAcc.provider.label}.")
+                                    extTitle = ""
+                                    extConfirmChecked = false
+                                    showExtWriter = false
+                                }.onFailure { vm.showMessage(it.message ?: "Calendar write failed") }
+                            }
+                        },
+                        testTag = "cal_ext_push_btn",
+                    )
+                }
+            }
+
             if (showBlockBuilder) {
                 LifeosCard(stripeColor = c.accent, testTag = "cal_block_builder_card") {
                     Eyebrow("SCHEDULE ULTRADIAN / TIME BLOCK")
@@ -240,12 +324,12 @@ fun LocalCalendarScreen(
                         testTag = "cal_timeblock_title",
                     )
                     MutedText("Start hour (${blockStartHour.toString().padStart(2, '0')}:00)")
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 19, 20).forEach { hr ->
                             FilterChipPill("${hr.toString().padStart(2, '0')}:00", blockStartHour == hr, { blockStartHour = hr })
                         }
                     }
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(30, 45, 60, 90, 120).forEach { dur ->
                             FilterChipPill(
                                 label = if (dur == 90) "90m Ultradian" else "${dur}m",
@@ -257,7 +341,7 @@ fun LocalCalendarScreen(
                     val openTasks = remember(tasks) { tasks.filter { !isClosedTask(it) }.take(8) }
                     if (openTasks.isNotEmpty()) {
                         MutedText("Link open task (optional):")
-                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChipPill("None", blockLinkedTaskId == null, { blockLinkedTaskId = null })
                             openTasks.forEach { t ->
                                 FilterChipPill(t.title.take(20), blockLinkedTaskId == t.id, {
@@ -385,9 +469,8 @@ fun LocalCalendarScreen(
             if (dayExternalEvents.isNotEmpty()) {
                 SectionHeader("External Calendar Events", subtitle = "${dayExternalEvents.size} synced")
                 dayExternalEvents.forEach { ev ->
-                    val timeLabel = remember(ev.startMillis) {
-                        Instant.ofEpochMilli(ev.startMillis).atZone(ZoneId.systemDefault())
-                            .toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))
+                    val timeLabel = remember(ev.startMillis, selectedZoneId) {
+                        MeetingIntelligenceEngine.formatInstantInZone(ev.startMillis, selectedZoneId)
                     }
                     LifeosCard(stripeColor = c.info, testTag = "cal_ext_event_${ev.id}") {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -395,7 +478,7 @@ fun LocalCalendarScreen(
                                 Text(ev.title, style = MaterialTheme.typography.titleSmall, color = c.text)
                                 MutedText("${ev.provider.label} · $timeLabel${if (ev.location.isNotBlank()) " · ${ev.location}" else ""}")
                             }
-                            StatusPill(timeLabel, "info")
+                            StatusPill(timeLabel.substringAfter(' '), "info")
                         }
                     }
                 }

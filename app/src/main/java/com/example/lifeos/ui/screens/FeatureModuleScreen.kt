@@ -223,6 +223,14 @@ fun FeatureModuleScreen(
                         }
                     }
                 }
+                val hcStatus by vm.healthConnectStatus.collectAsStateWithLifecycle()
+                LifeosCard(testTag = "wellbeing_health_connect_summary") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Eyebrow("HEALTH CONNECT & LOCAL LOGS")
+                        StatusPill(if (hcStatus.privacyAiOptIn) "AI Opt-In" else "Local Only", if (hcStatus.privacyAiOptIn) "warn" else "accent")
+                    }
+                    MutedText(hcStatus.summary)
+                }
             }
 
             if (featureId == "knowledge") {

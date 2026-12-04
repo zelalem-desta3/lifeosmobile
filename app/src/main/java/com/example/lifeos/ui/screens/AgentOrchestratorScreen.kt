@@ -1,15 +1,15 @@
 package com.example.lifeos.ui.screens
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.lifeos.domain.AgentExecutionMode
 import com.example.lifeos.domain.AgentId
 import com.example.lifeos.domain.DataScope
 import com.example.lifeos.domain.agent.AgentToolRegistry
@@ -52,6 +53,7 @@ import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AgentOrchestratorScreen(
     vm: LifeosViewModel,
@@ -64,14 +66,17 @@ fun AgentOrchestratorScreen(
     val running by vm.agentRunning.collectAsStateWithLifecycle()
     val audits by vm.agentAudits.collectAsStateWithLifecycle()
     val proposals by vm.aiProposals.collectAsStateWithLifecycle()
+    val messages by vm.agentMessages.collectAsStateWithLifecycle()
+    val queueState by vm.latestAgentQueueState.collectAsStateWithLifecycle()
 
-    var objective by remember { mutableStateOf("Align my career roadmap, weekly schedule, habits, and accountability") }
+    var objective by remember { mutableStateOf("Full council weekly strategic, devops, document, opportunity & financial audit") }
+    var executionMode by remember { mutableStateOf(AgentExecutionMode.PARALLEL) }
     var showPermissions by remember { mutableStateOf(false) }
 
     val presets = listOf(
-        "Career transition & learning roadmap into weekly schedule",
         "Full council weekly strategic & financial audit",
-        "Stabilize habit streaks & overdue tasks this week",
+        "Career transition, opportunities & learning roadmap",
+        "Stabilize habits, wellbeing, sync & devops tasks",
     )
 
     val totalAgents = AgentId.entries.size
@@ -88,14 +93,14 @@ fun AgentOrchestratorScreen(
         LifeosScrollScreen(modifier = Modifier.fillMaxSize().padding(padding), maxContentWidth = 840.dp) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MetricTile("Agents", "${perms.enabledAgents.size}/$totalAgents", icon = Icons.Outlined.Groups, accentColor = c.accent, modifier = Modifier.weight(1f))
-                MetricTile("Scopes", "${perms.authorizedScopes.size}", icon = Icons.Outlined.Security, accentColor = c.info, modifier = Modifier.weight(1f))
+                MetricTile("Messages", "${messages.size}", icon = Icons.Outlined.Security, accentColor = c.info, modifier = Modifier.weight(1f))
                 MetricTile("Audits", "${audits.size}", icon = Icons.Outlined.History, accentColor = c.warn, modifier = Modifier.weight(1f))
             }
 
             LifeosCard(accentBorder = c.accentDim, stripeColor = c.accent, elevated = true) {
-                Eyebrow("15-AGENT PERSONAL INTELLIGENCE WORKFORCE")
+                Eyebrow("24-AGENT PERSONAL INTELLIGENCE WORKFORCE")
                 Text(
-                    "Chief Intelligence Agent delegates, validates, and resolves conflicts across Strategy, Productivity, Finance, Career, Learning, Research, Knowledge, Habit, Project Manager, Decision Analyst, Security, Automation, System Reliability, and Accountability.",
+                    "Chief Intelligence Agent delegates, validates, and coordinates all 24 domain specialists across Strategy, DevOps/Network, Documents, Opportunities, Health/Wellness, Meetings, Communications, Sync, Career, Finance, and Accountability.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.text,
                 )
@@ -107,19 +112,41 @@ fun AgentOrchestratorScreen(
                     minLines = 2,
                     testTag = "agent_objective_input",
                 )
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     presets.forEachIndexed { idx, p ->
                         FilterChipPill(p, false, { objective = p }, testTag = "agent_preset_$idx")
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChipPill(
+                        label = "Parallel Mode",
+                        selected = executionMode == AgentExecutionMode.PARALLEL,
+                        onClick = { executionMode = AgentExecutionMode.PARALLEL },
+                        testTag = "agent_mode_parallel",
+                    )
+                    FilterChipPill(
+                        label = "Sequential Mode",
+                        selected = executionMode == AgentExecutionMode.SEQUENTIAL,
+                        onClick = { executionMode = AgentExecutionMode.SEQUENTIAL },
+                        testTag = "agent_mode_sequential",
+                    )
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryBtn(
                         label = if (running) "Orchestrating…" else "Run Agent Council",
                         icon = Icons.Outlined.AutoAwesome,
                         enabled = !running && objective.isNotBlank(),
-                        onClick = { scope.launch { vm.runMultiAgentOrchestration(objective) } },
+                        onClick = { scope.launch { vm.runMultiAgentOrchestration(objective, executionMode) } },
                         testTag = "agent_run_btn",
                     )
+                    if (running) {
+                        SecondaryBtn(
+                            label = "Cancel",
+                            icon = Icons.Outlined.Close,
+                            onClick = { vm.cancelMultiAgentOrchestration() },
+                            testTag = "agent_cancel_btn",
+                        )
+                    }
                     SecondaryBtn(
                         label = if (showPermissions) "Hide Scopes" else "Permissions",
                         icon = Icons.Outlined.Security,
@@ -128,6 +155,16 @@ fun AgentOrchestratorScreen(
                     )
                 }
                 if (running) CircularProgressIndicator(color = c.accent)
+            }
+
+            queueState?.let { qs ->
+                LifeosCard(testTag = "agent_queue_telemetry_card") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Eyebrow("EXECUTION QUEUE TELEMETRY")
+                        StatusPill(qs.status, if (qs.status == "COMPLETED") "accent" else "warn")
+                    }
+                    MutedText("${qs.mode.name} · ${qs.completedAgents}/${qs.totalAgents} agents · ${qs.totalDurationMs} ms · ~${qs.estimatedTokens} tokens")
+                }
             }
 
             if (showPermissions) {
@@ -159,7 +196,7 @@ fun AgentOrchestratorScreen(
                         }
                     }
                     Eyebrow("AUTHORIZED DATA SCOPES")
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         DataScope.entries.forEach { sc ->
                             val active = sc in perms.authorizedScopes
                             FilterChipPill(
@@ -179,7 +216,7 @@ fun AgentOrchestratorScreen(
             if (plan == null) {
                 EmptyState(
                     "Ready to orchestrate",
-                    "Run the Multi-Agent Council to produce one consolidated execution plan across your authorized modules.",
+                    "Run the 24-Agent Council to produce one consolidated execution plan across your authorized modules.",
                 )
             } else {
                 val activePlan = plan!!
@@ -189,6 +226,7 @@ fun AgentOrchestratorScreen(
                         StatusPill(if (activePlan.usedGemini) "Gemini + Tools" else "Offline Deterministic", "accent")
                     }
                     Text(activePlan.executiveSummary, style = MaterialTheme.typography.bodyLarge, color = c.text)
+                    MutedText("Mode: ${activePlan.executionMode.name} · Duration: ${activePlan.totalDurationMs} ms · Est. tokens: ${activePlan.estimatedTokens}")
                 }
 
                 Eyebrow("AGENT COLLABORATION & HANDOFFS (${activePlan.contributions.size})")
@@ -237,6 +275,19 @@ fun AgentOrchestratorScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            if (messages.isNotEmpty()) {
+                Eyebrow("PERSISTED INTER-AGENT MESSAGE QUEUE (${messages.size})")
+                messages.take(12).forEach { msg ->
+                    LifeosCard(testTag = "agent_message_${msg.id}") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${msg.fromAgent.displayName} → ${msg.toAgent.displayName}", style = MaterialTheme.typography.labelLarge, color = c.text, modifier = Modifier.weight(1f))
+                            StatusPill(msg.priority.uppercase(), if (msg.priority == "high") "warn" else "info")
+                        }
+                        MutedText(msg.payload)
                     }
                 }
             }

@@ -90,9 +90,12 @@ import com.example.lifeos.ui.screens.CareerLearningScreen
 import com.example.lifeos.ui.screens.CoachScreen
 import com.example.lifeos.ui.screens.CommandCenterScreen
 import com.example.lifeos.ui.screens.DecisionLabScreen
+import com.example.lifeos.ui.screens.DevOpsCenterScreen
 import com.example.lifeos.ui.screens.DeviceIntegrationsScreen
 import com.example.lifeos.ui.screens.DigitalTwinScreen
 import com.example.lifeos.ui.screens.DiscoveryEngineScreen
+import com.example.lifeos.ui.screens.DocumentStudioScreen
+import com.example.lifeos.ui.screens.ExperimentsLabScreen
 import com.example.lifeos.ui.screens.FeatureModuleScreen
 import com.example.lifeos.ui.screens.FocusScreen
 import com.example.lifeos.ui.screens.FutureSimulatorScreen
@@ -106,8 +109,10 @@ import com.example.lifeos.ui.screens.KnowledgeGraphScreen
 import com.example.lifeos.ui.screens.LibraryListScreen
 import com.example.lifeos.ui.screens.LifeTimelineScreen
 import com.example.lifeos.ui.screens.LocalCalendarScreen
+import com.example.lifeos.ui.screens.MeetingIntelligenceScreen
 import com.example.lifeos.ui.screens.MoreScreen
 import com.example.lifeos.ui.screens.NotificationCenterScreen
+import com.example.lifeos.ui.screens.OpportunityHubScreen
 import com.example.lifeos.ui.screens.PersonalUniverseScreen
 import com.example.lifeos.ui.screens.PlannerScreen
 import com.example.lifeos.ui.screens.PredictiveScreen
@@ -624,6 +629,21 @@ internal fun LifeosAppShell(
                         composable<Route.ResearchRadar> {
                             ResearchRadarScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
                         }
+                        composable<Route.DevOpsCenter> {
+                            DevOpsCenterScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.DocumentStudio> {
+                            DocumentStudioScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.OpportunityHub> {
+                            OpportunityHubScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.ExperimentsLab> {
+                            ExperimentsLabScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                        composable<Route.MeetingIntelligence> {
+                            MeetingIntelligenceScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
 
                         composable<Route.Account> {
                             AccountScreen(vm = vm, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
@@ -724,6 +744,11 @@ internal fun resolveVoiceRoute(key: String): Route = when (key) {
     "discovery", "discovery_engine" -> Route.DiscoveryEngine
     "timeline", "life_timeline" -> Route.LifeTimeline
     "research", "research_radar" -> Route.ResearchRadar
+    "devops", "it_ops", "github", "api_lab" -> Route.DevOpsCenter
+    "docs", "documents", "document_studio", "writing_studio" -> Route.DocumentStudio
+    "opportunities", "opportunity_hub", "grants", "scholarships" -> Route.OpportunityHub
+    "experiments", "experiments_lab" -> Route.ExperimentsLab
+    "meeting", "meetings", "meeting_intelligence" -> Route.MeetingIntelligence
     "life_rpg", "rpg" -> Route.Achievements
     else -> Route.Today
 }

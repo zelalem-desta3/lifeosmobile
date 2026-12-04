@@ -4,8 +4,11 @@ import com.example.lifeos.data.db.AgentAuditEntity
 import com.example.lifeos.data.db.ExecutionOutcomeEntity
 import com.example.lifeos.data.remote.GeminiClient
 import com.example.lifeos.domain.AgentContribution
+import com.example.lifeos.domain.AgentExecutionMode
 import com.example.lifeos.domain.AgentId
+import com.example.lifeos.domain.AgentMessageEnvelope
 import com.example.lifeos.domain.AgentPermissionConfig
+import com.example.lifeos.domain.AgentQueueRunState
 import com.example.lifeos.domain.AgentTool
 import com.example.lifeos.domain.AgentToolCallRecord
 import com.example.lifeos.domain.AiProposal
@@ -26,8 +29,13 @@ import com.example.lifeos.domain.PredictiveReport
 import com.example.lifeos.domain.SkillItem
 import com.example.lifeos.domain.TaskItem
 import com.example.lifeos.domain.career.CareerLearningEngine
+import com.example.lifeos.domain.opportunities.OpportunityRecord
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 data class AgentWorkspaceSnapshot(
@@ -52,6 +60,18 @@ data class AgentWorkspaceSnapshot(
     val automationEmergencyDisabled: Boolean = false,
     val healthChecksCount: Int = 12,
     val failingHealthChecksCount: Int = 0,
+    val documentsCount: Int = 0,
+    val confidentialDocsCount: Int = 0,
+    val opportunities: List<OpportunityRecord> = emptyList(),
+    val experimentsCount: Int = 0,
+    val activeExperimentsCount: Int = 0,
+    val connectedAccountsCount: Int = 0,
+    val emailsCount: Int = 0,
+    val upcomingMeetingsCount: Int = 0,
+    val githubReposCount: Int = 0,
+    val networkAssetsCount: Int = 0,
+    val deploymentsCount: Int = 0,
+    val pendingSyncCount: Int = 0,
 )
 
 object AgentToolRegistry {
@@ -71,6 +91,15 @@ object AgentToolRegistry {
         AgentId.AUTOMATION to setOf(DataScope.TASKS, DataScope.GOALS),
         AgentId.SYSTEM_RELIABILITY to setOf(DataScope.ACHIEVEMENTS),
         AgentId.ACCOUNTABILITY to setOf(DataScope.GOALS, DataScope.TASKS, DataScope.HABITS, DataScope.ACHIEVEMENTS),
+        AgentId.NETWORK_OPERATIONS to setOf(DataScope.ACHIEVEMENTS, DataScope.TASKS),
+        AgentId.DOCUMENT_INTELLIGENCE to setOf(DataScope.KNOWLEDGE),
+        AgentId.TRAVEL_INTELLIGENCE to setOf(DataScope.TASKS, DataScope.GOALS),
+        AgentId.HEALTH_WELLNESS to setOf(DataScope.WELLBEING, DataScope.HABITS),
+        AgentId.COMMUNICATION_SPECIALIST to setOf(DataScope.TASKS, DataScope.KNOWLEDGE),
+        AgentId.ASSET_MANAGEMENT to setOf(DataScope.ACHIEVEMENTS, DataScope.FINANCE),
+        AgentId.MEETING_INTELLIGENCE to setOf(DataScope.TASKS, DataScope.GOALS),
+        AgentId.OPPORTUNITY_DISCOVERY to setOf(DataScope.CAREER_LEARNING, DataScope.GOALS),
+        AgentId.INTEGRATION_DATA_SYNC to setOf(DataScope.ACHIEVEMENTS),
     )
 
     val AGENT_TOOLS: Map<AgentId, Set<AgentTool>> = mapOf(
@@ -89,6 +118,15 @@ object AgentToolRegistry {
         AgentId.AUTOMATION to setOf(AgentTool.READ_AUTOMATION, AgentTool.READ_TASKS),
         AgentId.SYSTEM_RELIABILITY to setOf(AgentTool.READ_SYSTEM_HEALTH),
         AgentId.ACCOUNTABILITY to setOf(AgentTool.READ_GOALS, AgentTool.READ_TASKS, AgentTool.READ_HABITS, AgentTool.PROPOSE_TASKS),
+        AgentId.NETWORK_OPERATIONS to setOf(AgentTool.READ_DEVOPS, AgentTool.READ_SYSTEM_HEALTH),
+        AgentId.DOCUMENT_INTELLIGENCE to setOf(AgentTool.READ_DOCUMENTS, AgentTool.SEARCH_KNOWLEDGE),
+        AgentId.TRAVEL_INTELLIGENCE to setOf(AgentTool.READ_CALENDAR_MEETINGS, AgentTool.READ_TASKS),
+        AgentId.HEALTH_WELLNESS to setOf(AgentTool.READ_WELLBEING, AgentTool.READ_EXPERIMENTS),
+        AgentId.COMMUNICATION_SPECIALIST to setOf(AgentTool.READ_COMMUNICATIONS, AgentTool.READ_TASKS),
+        AgentId.ASSET_MANAGEMENT to setOf(AgentTool.READ_DEVOPS, AgentTool.READ_EXPERIMENTS),
+        AgentId.MEETING_INTELLIGENCE to setOf(AgentTool.READ_CALENDAR_MEETINGS, AgentTool.READ_TASKS),
+        AgentId.OPPORTUNITY_DISCOVERY to setOf(AgentTool.READ_OPPORTUNITIES, AgentTool.READ_CAREER_LEARNING, AgentTool.PROPOSE_OPPORTUNITY_ACTION),
+        AgentId.INTEGRATION_DATA_SYNC to setOf(AgentTool.READ_SYNC_STATUS, AgentTool.READ_SYSTEM_HEALTH),
     )
 
     fun isScopeAuthorized(
@@ -114,15 +152,21 @@ object AgentToolRegistry {
         AgentTool.READ_GOALS, AgentTool.PROPOSE_GOAL, AgentTool.PROPOSE_MILESTONE, AgentTool.PROPOSE_GOAL_ADJUSTMENT,
         AgentTool.READ_PROJECTS, AgentTool.PROPOSE_PROJECT_ACTION, AgentTool.READ_DECISIONS, AgentTool.ORCHESTRATE_DELEGATION,
         -> DataScope.GOALS
-        AgentTool.READ_TASKS, AgentTool.PROPOSE_TASKS, AgentTool.PROPOSE_SCHEDULE, AgentTool.READ_AUTOMATION -> DataScope.TASKS
+        AgentTool.READ_TASKS, AgentTool.PROPOSE_TASKS, AgentTool.PROPOSE_SCHEDULE, AgentTool.READ_AUTOMATION,
+        AgentTool.READ_COMMUNICATIONS, AgentTool.READ_CALENDAR_MEETINGS,
+        -> DataScope.TASKS
         AgentTool.READ_HABITS, AgentTool.PROPOSE_HABIT -> DataScope.HABITS
         AgentTool.READ_FOCUS -> DataScope.FOCUS
         AgentTool.READ_FINANCE, AgentTool.PROPOSE_BUDGET_ACTION -> DataScope.FINANCE
-        AgentTool.READ_WELLBEING -> DataScope.WELLBEING
-        AgentTool.READ_CAREER_LEARNING, AgentTool.PROPOSE_LEARNING_PROJECT -> DataScope.CAREER_LEARNING
-        AgentTool.SEARCH_KNOWLEDGE, AgentTool.LINK_KNOWLEDGE_EDGE -> DataScope.KNOWLEDGE
+        AgentTool.READ_WELLBEING, AgentTool.READ_EXPERIMENTS -> DataScope.WELLBEING
+        AgentTool.READ_CAREER_LEARNING, AgentTool.PROPOSE_LEARNING_PROJECT,
+        AgentTool.READ_OPPORTUNITIES, AgentTool.PROPOSE_OPPORTUNITY_ACTION,
+        -> DataScope.CAREER_LEARNING
+        AgentTool.SEARCH_KNOWLEDGE, AgentTool.LINK_KNOWLEDGE_EDGE, AgentTool.READ_DOCUMENTS -> DataScope.KNOWLEDGE
         AgentTool.READ_PREDICTIONS -> DataScope.GOALS
-        AgentTool.READ_SECURITY_POSTURE, AgentTool.READ_SYSTEM_HEALTH -> DataScope.ACHIEVEMENTS
+        AgentTool.READ_SECURITY_POSTURE, AgentTool.READ_SYSTEM_HEALTH,
+        AgentTool.READ_DEVOPS, AgentTool.READ_SYNC_STATUS,
+        -> DataScope.ACHIEVEMENTS
     }
 
     fun isToolAllowed(
@@ -144,6 +188,17 @@ object MultiAgentOrchestrator {
     data class OrchestrationRunResult(
         val plan: ConsolidatedAgentPlan,
         val auditEntries: List<AgentAuditEntity>,
+        val messageQueue: List<AgentMessageEnvelope> = emptyList(),
+        val runState: AgentQueueRunState? = null,
+    )
+
+    private data class SingleAgentExecution(
+        val agent: AgentId,
+        val contribution: AgentContribution?,
+        val audits: List<AgentAuditEntity>,
+        val proposals: List<AiProposal>,
+        val messages: List<AgentMessageEnvelope>,
+        val estimatedTokens: Int,
     )
 
     suspend fun orchestrate(
@@ -154,12 +209,18 @@ object MultiAgentOrchestrator {
         geminiApiKey: String = "",
         geminiModel: String = GeminiClient.DEFAULT_MODEL,
         nowMillis: Long = System.currentTimeMillis(),
+        mode: AgentExecutionMode = AgentExecutionMode.SEQUENTIAL,
+        perAgentTimeoutMs: Long = 3500L,
+        cancelSignal: () -> Boolean = { false },
     ): OrchestrationRunResult {
+        val startedAt = System.currentTimeMillis()
         val cleanObjective = objective.trim().ifBlank { "Weekly LifeOS Strategic & Execution Review" }
         val runId = UUID.randomUUID().toString()
         val auditEntries = mutableListOf<AgentAuditEntity>()
         val contributions = mutableListOf<AgentContribution>()
         val proposals = mutableListOf<AiProposal>()
+        val messageQueue = mutableListOf<AgentMessageEnvelope>()
+        var estimatedTokens = 0
 
         val selectedAgents = selectCollaboratingAgents(cleanObjective, perms)
         val shared = SharedCouncilContext(
@@ -168,39 +229,51 @@ object MultiAgentOrchestrator {
             priorityQueue = selectedAgents,
         )
 
-        for (agent in selectedAgents) {
+        var cancelled = false
+
+        suspend fun executeOne(agent: AgentId): SingleAgentExecution {
             currentCoroutineContext().ensureActive()
             val start = System.currentTimeMillis()
             if (agent !in perms.enabledAgents) {
-                auditEntries += AgentAuditEntity(
-                    id = UUID.randomUUID().toString(),
-                    runId = runId,
-                    agentName = agent.name,
-                    actionType = "SKIP_AGENT",
-                    authorized = false,
-                    inputSummary = cleanObjective.take(120),
-                    outputSummary = "Agent disabled by user permission",
-                    status = "DENIED",
-                    durationMs = 0L,
-                    createdAt = nowMillis,
+                return SingleAgentExecution(
+                    agent = agent,
+                    contribution = null,
+                    audits = listOf(
+                        AgentAuditEntity(
+                            id = UUID.randomUUID().toString(),
+                            runId = runId,
+                            agentName = agent.name,
+                            actionType = "SKIP_AGENT",
+                            authorized = false,
+                            inputSummary = cleanObjective.take(120),
+                            outputSummary = "Agent disabled by user permission",
+                            status = "DENIED",
+                            durationMs = 0L,
+                            createdAt = nowMillis,
+                        ),
+                    ),
+                    proposals = emptyList(),
+                    messages = emptyList(),
+                    estimatedTokens = 0,
                 )
-                continue
             }
 
             val findings = mutableListOf<String>()
             val handoffs = mutableListOf<String>()
-            val toolCalls = mutableListOf<AgentToolCallRecord>()
+            val localToolCalls = mutableListOf<AgentToolCallRecord>()
+            val localAudits = mutableListOf<AgentAuditEntity>()
+            val localProposals = mutableListOf<AiProposal>()
             var toolBudget = perms.maxToolsPerAgentRun.coerceIn(1, 8)
 
             fun tryTool(tool: AgentTool, input: String, block: () -> String): Boolean {
                 if (toolBudget <= 0) {
-                    toolCalls += AgentToolCallRecord(agent, tool, false, input, "Execution limit reached")
+                    localToolCalls += AgentToolCallRecord(agent, tool, false, input, "Execution limit reached")
                     return false
                 }
                 val ok = AgentToolRegistry.isToolAllowed(agent, tool, privacy, perms)
                 if (!ok) {
-                    toolCalls += AgentToolCallRecord(agent, tool, false, input, "Blocked by user data/tool permission")
-                    auditEntries += AgentAuditEntity(
+                    localToolCalls += AgentToolCallRecord(agent, tool, false, input, "Blocked by user data/tool permission")
+                    localAudits += AgentAuditEntity(
                         id = UUID.randomUUID().toString(), runId = runId, agentName = agent.name,
                         actionType = tool.name, authorized = false, inputSummary = input,
                         outputSummary = "Permission denied", status = "DENIED", durationMs = 0L, createdAt = nowMillis,
@@ -222,8 +295,8 @@ object MultiAgentOrchestrator {
                 }
                 if (lastErr != null) {
                     val errMsg = lastErr.message ?: "Agent tool error"
-                    toolCalls += AgentToolCallRecord(agent, tool, true, input, "Failed after retry: $errMsg")
-                    auditEntries += AgentAuditEntity(
+                    localToolCalls += AgentToolCallRecord(agent, tool, true, input, "Failed after retry: $errMsg")
+                    localAudits += AgentAuditEntity(
                         id = UUID.randomUUID().toString(), runId = runId, agentName = agent.name,
                         actionType = tool.name, authorized = true, inputSummary = input,
                         outputSummary = errMsg.take(220), status = "ERROR",
@@ -231,8 +304,8 @@ object MultiAgentOrchestrator {
                     )
                     return false
                 }
-                toolCalls += AgentToolCallRecord(agent, tool, true, input, out)
-                auditEntries += AgentAuditEntity(
+                localToolCalls += AgentToolCallRecord(agent, tool, true, input, out)
+                localAudits += AgentAuditEntity(
                     id = UUID.randomUUID().toString(), runId = runId, agentName = agent.name,
                     actionType = tool.name, authorized = true, inputSummary = input,
                     outputSummary = out.take(220), status = "SUCCEEDED", durationMs = System.currentTimeMillis() - start, createdAt = nowMillis,
@@ -240,37 +313,129 @@ object MultiAgentOrchestrator {
                 return true
             }
 
-            AgentSpecialistRunners.runAgent(
-                agent = agent,
-                runId = runId,
-                objective = cleanObjective,
-                snapshot = snapshot,
-                shared = shared,
-                findings = findings,
-                handoffs = handoffs,
-                proposals = proposals,
-                tryTool = ::tryTool,
-                nowMillis = nowMillis,
-            )
+            val completed = withTimeoutOrNull(perAgentTimeoutMs) {
+                AgentSpecialistRunners.runAgent(
+                    agent = agent,
+                    runId = runId,
+                    objective = cleanObjective,
+                    snapshot = snapshot,
+                    shared = shared,
+                    findings = findings,
+                    handoffs = handoffs,
+                    proposals = localProposals,
+                    tryTool = ::tryTool,
+                    nowMillis = nowMillis,
+                )
+                true
+            } ?: false
 
-            contributions += AgentContribution(
+            val statusLabel = if (completed) "COMPLETED" else "TIMED_OUT"
+            if (!completed) {
+                findings += "Agent execution hit ${perAgentTimeoutMs}ms timeout guard."
+            }
+            val contrib = AgentContribution(
                 agent = agent,
                 findings = findings.ifEmpty { listOf("No authorized records requiring intervention.") },
                 handoffNotes = handoffs,
-                toolCalls = toolCalls,
-                status = "COMPLETED",
+                toolCalls = localToolCalls,
+                status = statusLabel,
+            )
+            val agentMessages = handoffs.map { h ->
+                AgentMessageEnvelope(
+                    id = UUID.randomUUID().toString(),
+                    runId = runId,
+                    fromAgent = agent,
+                    toAgent = AgentId.CHIEF_INTELLIGENCE,
+                    topic = "Specialist Handoff",
+                    payload = h,
+                    priority = if (h.contains("critical", true) || h.contains("alert", true) || h.contains("negative", true)) "high" else "normal",
+                    createdAt = nowMillis,
+                )
+            }
+            val tokens = ((findings.sumOf { it.length } + handoffs.sumOf { it.length } + cleanObjective.length) / 4).coerceAtLeast(18)
+            return SingleAgentExecution(
+                agent = agent,
+                contribution = contrib,
+                audits = localAudits,
+                proposals = localProposals,
+                messages = agentMessages,
+                estimatedTokens = tokens,
             )
         }
 
-        // Validate every emitted proposal before surfacing to user
+        if (mode == AgentExecutionMode.PARALLEL && selectedAgents.size > 3) {
+            val leadAgents = selectedAgents.filter { it == AgentId.CHIEF_INTELLIGENCE || it == AgentId.STRATEGY }
+            val tailAgents = selectedAgents.filter { it == AgentId.ACCOUNTABILITY }
+            val parallelSpecialists = selectedAgents.filter { it !in leadAgents && it !in tailAgents }
+
+            for (agent in leadAgents) {
+                if (cancelSignal()) {
+                    cancelled = true
+                    break
+                }
+                val r = executeOne(agent)
+                r.contribution?.let { contributions += it }
+                auditEntries += r.audits
+                proposals += r.proposals
+                messageQueue += r.messages
+                estimatedTokens += r.estimatedTokens
+            }
+            if (!cancelled && parallelSpecialists.isNotEmpty()) {
+                val parallelResults = coroutineScope {
+                    parallelSpecialists.map { agent ->
+                        async {
+                            if (cancelSignal()) null else executeOne(agent)
+                        }
+                    }.awaitAll()
+                }
+                if (parallelResults.any { it == null } || cancelSignal()) {
+                    cancelled = true
+                }
+                parallelResults.filterNotNull().forEach { r ->
+                    r.contribution?.let { contributions += it }
+                    auditEntries += r.audits
+                    proposals += r.proposals
+                    messageQueue += r.messages
+                    estimatedTokens += r.estimatedTokens
+                }
+            }
+            if (!cancelled) {
+                for (agent in tailAgents) {
+                    if (cancelSignal()) {
+                        cancelled = true
+                        break
+                    }
+                    val r = executeOne(agent)
+                    r.contribution?.let { contributions += it }
+                    auditEntries += r.audits
+                    proposals += r.proposals
+                    messageQueue += r.messages
+                    estimatedTokens += r.estimatedTokens
+                }
+            }
+        } else {
+            for (agent in selectedAgents) {
+                if (cancelSignal()) {
+                    cancelled = true
+                    break
+                }
+                val r = executeOne(agent)
+                r.contribution?.let { contributions += it }
+                auditEntries += r.audits
+                proposals += r.proposals
+                messageQueue += r.messages
+                estimatedTokens += r.estimatedTokens
+            }
+        }
+
         val validatedProposals = proposals
             .map { CoachFormat.validateProposal(it) }
             .filter { it.isValid }
             .distinctBy { it.dedupKey.ifBlank { it.id } }
 
         var usedGemini = false
-        var executiveSummary = buildDeterministicSummary(cleanObjective, contributions, validatedProposals)
-        if (perms.useGeminiEnrichment && geminiApiKey.isNotBlank()) {
+        var executiveSummary = buildDeterministicSummary(cleanObjective, contributions, validatedProposals, mode, cancelled)
+        if (!cancelled && perms.useGeminiEnrichment && geminiApiKey.isNotBlank()) {
             val digest = contributions.joinToString("\n") { c ->
                 "${c.agent.displayName}: ${c.findings.joinToString("; ")}"
             }
@@ -284,8 +449,28 @@ object MultiAgentOrchestrator {
             if (res is GeminiClient.AskResult.Success && res.text.isNotBlank()) {
                 executiveSummary = res.text.trim()
                 usedGemini = true
+                estimatedTokens += ((digest.length + executiveSummary.length) / 4)
             }
         }
+
+        val totalDurationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
+        val finalState = AgentQueueRunState(
+            runId = runId,
+            objective = cleanObjective,
+            mode = mode,
+            status = when {
+                cancelled -> "CANCELLED"
+                contributions.size < selectedAgents.count { it in perms.enabledAgents } -> "PARTIAL"
+                else -> "COMPLETED"
+            },
+            totalAgents = selectedAgents.size,
+            completedAgents = contributions.size,
+            activeAgent = contributions.lastOrNull()?.agent?.displayName ?: "",
+            totalDurationMs = totalDurationMs,
+            estimatedTokens = estimatedTokens,
+            cancelled = cancelled,
+            updatedAt = System.currentTimeMillis(),
+        )
 
         val plan = ConsolidatedAgentPlan(
             runId = runId,
@@ -295,8 +480,17 @@ object MultiAgentOrchestrator {
             contributions = contributions,
             proposals = validatedProposals,
             generatedAt = nowMillis,
+            executionMode = mode,
+            totalDurationMs = totalDurationMs,
+            estimatedTokens = estimatedTokens,
+            cancelled = cancelled,
         )
-        return OrchestrationRunResult(plan, auditEntries)
+        return OrchestrationRunResult(
+            plan = plan,
+            auditEntries = auditEntries,
+            messageQueue = messageQueue,
+            runState = finalState,
+        )
     }
 
     private fun selectCollaboratingAgents(objective: String, perms: AgentPermissionConfig): List<AgentId> {
@@ -331,6 +525,27 @@ object MultiAgentOrchestrator {
         if (l.contains("automation") || l.contains("workflow") || l.contains("health") || l.contains("system") || l.contains("full")) {
             ordered += AgentId.AUTOMATION
             ordered += AgentId.SYSTEM_RELIABILITY
+            ordered += AgentId.HEALTH_WELLNESS
+        }
+        if (l.contains("network") || l.contains("devops") || l.contains("server") || l.contains("github") || l.contains("asset") || l.contains("full")) {
+            ordered += AgentId.NETWORK_OPERATIONS
+            ordered += AgentId.ASSET_MANAGEMENT
+        }
+        if (l.contains("doc") || l.contains("pdf") || l.contains("report") || l.contains("full")) {
+            ordered += AgentId.DOCUMENT_INTELLIGENCE
+        }
+        if (l.contains("travel") || l.contains("trip") || l.contains("flight") || l.contains("full")) {
+            ordered += AgentId.TRAVEL_INTELLIGENCE
+        }
+        if (l.contains("email") || l.contains("message") || l.contains("meeting") || l.contains("calendar") || l.contains("full")) {
+            ordered += AgentId.COMMUNICATION_SPECIALIST
+            ordered += AgentId.MEETING_INTELLIGENCE
+        }
+        if (l.contains("opportunity") || l.contains("grant") || l.contains("scholarship") || l.contains("job") || l.contains("full")) {
+            ordered += AgentId.OPPORTUNITY_DISCOVERY
+        }
+        if (l.contains("sync") || l.contains("account") || l.contains("full")) {
+            ordered += AgentId.INTEGRATION_DATA_SYNC
         }
         ordered += AgentId.ACCOUNTABILITY
         if (l.contains("council") || l.contains("weekly") || l.contains("audit") || l.contains("all") || l.contains("full")) {
@@ -343,8 +558,11 @@ object MultiAgentOrchestrator {
         objective: String,
         contributions: List<AgentContribution>,
         proposals: List<AiProposal>,
+        mode: AgentExecutionMode,
+        cancelled: Boolean,
     ): String = buildString {
-        append("Consolidated Plan for \"$objective\" across ${contributions.size} specialized agents. ")
+        if (cancelled) append("[CANCELLED BY USER] ")
+        append("Consolidated Plan (${mode.name.lowercase()}) for \"$objective\" across ${contributions.size} specialized agents. ")
         val highlights = contributions.flatMap { it.findings }.take(3)
         if (highlights.isNotEmpty()) append(highlights.joinToString(" "))
         append(" ${proposals.size} validated action proposal(s) queued for your approval.")

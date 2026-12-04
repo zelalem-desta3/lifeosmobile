@@ -115,4 +115,59 @@ class AgentAndOrchestrationTest {
         )
         assertTrue(valid.isValid)
     }
+
+    @Test
+    fun twentyFourAgentsParallelQueueTelemetryAndCancellationWork(): Unit = runBlocking {
+        assertEquals(24, AgentId.entries.size)
+        AgentId.entries.forEach { agent ->
+            assertTrue("Missing scopes for $agent", AgentToolRegistry.AGENT_SCOPES.containsKey(agent))
+            assertTrue("Missing tools for $agent", AgentToolRegistry.AGENT_TOOLS.containsKey(agent))
+        }
+
+        val richSnap = sampleSnapshot().copy(
+            documentsCount = 4,
+            confidentialDocsCount = 1,
+            opportunities = listOf(
+                com.example.lifeos.domain.opportunities.OpportunityRecord(
+                    id = "opp1",
+                    title = "Staff Security Fellowship",
+                    fitScore = 82,
+                    deadlineDate = "2026-12-20",
+                ),
+            ),
+            githubReposCount = 3,
+            networkAssetsCount = 5,
+            deploymentsCount = 2,
+            connectedAccountsCount = 2,
+            emailsCount = 10,
+            upcomingMeetingsCount = 4,
+            pendingSyncCount = 3,
+        )
+        val parallelRes = MultiAgentOrchestrator.orchestrate(
+            objective = "Full council devops, documents, opportunities, meetings, communications & sync audit",
+            snapshot = richSnap,
+            privacy = IntelligencePrivacyConfig(),
+            perms = AgentPermissionConfig(useGeminiEnrichment = false),
+            mode = com.example.lifeos.domain.AgentExecutionMode.PARALLEL,
+        )
+        assertEquals(24, parallelRes.plan.contributions.size)
+        assertEquals(com.example.lifeos.domain.AgentExecutionMode.PARALLEL, parallelRes.plan.executionMode)
+        assertTrue(parallelRes.plan.estimatedTokens > 0)
+        assertEquals("COMPLETED", parallelRes.runState?.status)
+        assertEquals(24, parallelRes.runState?.completedAgents)
+        assertTrue(parallelRes.messageQueue.isNotEmpty())
+        assertTrue(parallelRes.plan.contributions.any { it.agent == AgentId.OPPORTUNITY_DISCOVERY && it.findings.first().contains("Staff Security Fellowship") })
+        assertTrue(parallelRes.plan.contributions.any { it.agent == AgentId.DOCUMENT_INTELLIGENCE && it.findings.first().contains("1 marked confidential") })
+
+        val cancelledRes = MultiAgentOrchestrator.orchestrate(
+            objective = "Full council review",
+            snapshot = richSnap,
+            privacy = IntelligencePrivacyConfig(),
+            perms = AgentPermissionConfig(useGeminiEnrichment = false),
+            cancelSignal = { true },
+        )
+        assertTrue(cancelledRes.plan.cancelled)
+        assertEquals("CANCELLED", cancelledRes.runState?.status)
+        assertEquals(0, cancelledRes.plan.contributions.size)
+    }
 }

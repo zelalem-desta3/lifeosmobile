@@ -48,6 +48,7 @@ import com.example.lifeos.domain.BookProgress
 import com.example.lifeos.domain.FeatureRecord
 import com.example.lifeos.domain.condensedPercent
 import com.example.lifeos.domain.library.CuratedLibraryCatalog
+import com.example.lifeos.domain.library.SpacedRepetitionEngine
 import com.example.lifeos.domain.readMinutesOf
 import com.example.lifeos.domain.todayDateKey
 import com.example.lifeos.ui.components.EmptyState
@@ -86,26 +87,24 @@ fun LibraryListScreen(
     val customBooks by vm.customBooks.collectAsStateWithLifecycle()
     val books = remember(vm.books, customBooks) { CuratedLibraryCatalog.mergedBooks(vm.books, customBooks) }
     val progressList by vm.bookProgressList.collectAsStateWithLifecycle()
+    val flashcards by vm.sm2Flashcards.collectAsStateWithLifecycle()
 
     var search by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
-    var statusTab by remember { mutableStateOf("All") } // All | Reading | Want to Read | Completed | Discover Online
+    var statusTab by remember { mutableStateOf("All") } // All | Reading | Want to Read | Completed | SM-2 Review | Discover Online
     var onlineQuery by remember { mutableStateOf("") }
     var onlineResults by remember { mutableStateOf<List<Book>>(emptyList()) }
     var onlineSearching by remember { mutableStateOf(false) }
     var onlineError by remember { mutableStateOf<String?>(null) }
 
     val todayKey = remember { todayDateKey() }
-    val minutesReadToday = remember(progressList, todayKey) {
-        progressList.filter { it.lastReadDateKey == todayKey }.sumOf { it.minutesReadToday }
+    val analytics = remember(books, progressList, flashcards, todayKey) {
+        SpacedRepetitionEngine.summarizeAnalytics(books, progressList, flashcards, todayKey)
     }
-    val completedBooksCount = remember(books, progressList) {
-        books.count { b ->
-            val bp = progressList.firstOrNull { it.id == b.id }
-            bp?.status == "completed" || (bp != null && b.chapters.isNotEmpty() && bp.readChapters.size >= b.chapters.size)
-        }
+    val dueCards = remember(flashcards, todayKey) {
+        flashcards.filter { SpacedRepetitionEngine.isDue(it, todayKey) }
     }
-    val readingCount = remember(progressList) { progressList.count { it.status == "reading" } }
+    var revealBack by remember { mutableStateOf(false) }
 
     val filtered = remember(books, progressList, search, selectedCategory, statusTab) {
         books.filter { book ->
@@ -131,7 +130,7 @@ fun LibraryListScreen(
         topBar = {
             LifeosTopBar(
                 title = "LIFEOS Library",
-                subtitle = "${books.size} playbooks & study guides · 12 categories",
+                subtitle = "${books.size} playbooks · ${CuratedLibraryCatalog.categories.size} categories · SM-2 Deck",
                 onBack = onBack,
             )
         },
@@ -145,16 +144,19 @@ fun LibraryListScreen(
                 ) {
                     ModuleIconBadge(icon = Icons.Outlined.MenuBook)
                     Column(Modifier.weight(1f)) {
-                        Eyebrow("KNOWLEDGE LIBRARY & DISCOVERY")
-                        MutedText("12 curated disciplines, Google Books & Open Library discovery, highlights & action links.")
+                        Eyebrow("KNOWLEDGE LIBRARY & SM-2 SPACED REPETITION")
+                        MutedText("${CuratedLibraryCatalog.categories.size} curated disciplines, Google Books & Open Library, SM-2 flashcards & goal links.")
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetricTile("Books", "${books.size}", icon = Icons.Outlined.MenuBook, accentColor = c.accent, modifier = Modifier.weight(1f))
-                    MetricTile("Reading", "$readingCount", icon = Icons.Outlined.Timer, accentColor = c.info, modifier = Modifier.weight(1f))
-                    MetricTile("Done", "$completedBooksCount", icon = Icons.Outlined.CheckCircle, accentColor = c.accent, modifier = Modifier.weight(1f))
-                    MetricTile("Today", "${minutesReadToday}m", icon = Icons.Outlined.StarOutline, accentColor = c.warn, modifier = Modifier.weight(1f))
+                    MetricTile("Done", "${analytics.booksCompleted}", icon = Icons.Outlined.CheckCircle, accentColor = c.info, modifier = Modifier.weight(1f))
+                    MetricTile("Due Cards", "${analytics.dueFlashcards}", icon = Icons.Outlined.Timer, accentColor = c.warn, modifier = Modifier.weight(1f))
+                    MetricTile("Today", "${analytics.minutesReadToday}m", icon = Icons.Outlined.StarOutline, accentColor = c.accent, modifier = Modifier.weight(1f))
                 }
+                val challengeTarget = progressList.firstOrNull()?.challengeTargetBooks ?: 12
+                MutedText("Annual Reading Challenge: ${analytics.booksCompleted}/$challengeTarget completed · ${analytics.totalHighlights} highlights · ${analytics.reviewedFlashcards} total SM-2 reviews")
+                ProgressBar(fraction = (analytics.booksCompleted.toFloat() / challengeTarget.coerceAtLeast(1)).coerceIn(0f, 1f))
                 LifeosSearchBar(
                     query = search,
                     onQueryChange = { search = it },
@@ -164,12 +166,37 @@ fun LibraryListScreen(
             }
 
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("All", "Reading", "Want to Read", "Completed", "Discover Online").forEach { tab ->
-                    FilterChipPill(tab, statusTab == tab, { statusTab = tab }, testTag = "lib_status_${tab.lowercase().replace(" ", "_")}")
+                listOf("All", "Reading", "Want to Read", "Completed", "SM-2 Review (${dueCards.size})", "Discover Online").forEach { tab ->
+                    val normalized = if (tab.startsWith("SM-2 Review")) "SM-2 Review" else tab
+                    FilterChipPill(tab, statusTab == normalized, { statusTab = normalized }, testTag = "lib_status_${normalized.lowercase().replace(" ", "_")}")
                 }
             }
 
-            if (statusTab == "Discover Online") {
+            if (statusTab == "SM-2 Review") {
+                LifeosCard(accentBorder = c.accent, stripeColor = c.accent, testTag = "lib_sm2_review_card") {
+                    Eyebrow("SUPERMEMO-2 SPACED REPETITION QUEUE")
+                    val current = dueCards.firstOrNull()
+                    if (current == null) {
+                        MutedText("All ${flashcards.size} flashcard(s) are up to date! Open any book in the Reader and tap 'Generate SM-2 Cards' to build your study deck.")
+                    } else {
+                        MutedText("${current.bookTitle} · EF ${current.easeFactor} · Interval ${current.intervalDays}d · Rep #${current.repetitions}")
+                        Text(current.front, style = MaterialTheme.typography.titleMedium, color = c.text)
+                        if (revealBack) {
+                            LifeosCard(backgroundColor = c.surface2) {
+                                Text(current.back, style = MaterialTheme.typography.bodyMedium, color = c.text)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                SecondaryBtn("Again (1)", onClick = { scope.launch { vm.gradeFlashcard(current, 1); revealBack = false } }, testTag = "sm2_grade_again")
+                                SecondaryBtn("Hard (3)", onClick = { scope.launch { vm.gradeFlashcard(current, 3); revealBack = false } }, testTag = "sm2_grade_hard")
+                                PrimaryBtn("Good (4)", onClick = { scope.launch { vm.gradeFlashcard(current, 4); revealBack = false } }, testTag = "sm2_grade_good")
+                                SecondaryBtn("Easy (5)", onClick = { scope.launch { vm.gradeFlashcard(current, 5); revealBack = false } }, testTag = "sm2_grade_easy")
+                            }
+                        } else {
+                            PrimaryBtn("Reveal Answer", onClick = { revealBack = true }, testTag = "sm2_reveal_btn")
+                        }
+                    }
+                }
+            } else if (statusTab == "Discover Online") {
                 LifeosCard(stripeColor = c.info) {
                     Eyebrow("GOOGLE BOOKS & OPEN LIBRARY DISCOVERY")
                     MutedText("Search legal open catalogs & metadata. Add books directly into your personal LIFEOS Library with full Reader notes, highlights & external previews.")
@@ -276,7 +303,7 @@ fun LibraryListScreen(
                                 MutedText("${book.author} · $mins min · ${book.category}")
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                book.rating?.let { r -> StatusPill("★ $r", "warn") }
+                                book.rating?.let { r -> StatusPill("★ $r${book.ratingSource?.let { " ($it)" } ?: ""}", "warn") }
                                 StatusPill(
                                     label = if (book.kind == "condensed") "Condensed${condPct?.let { " $it%" } ?: ""}" else book.difficulty,
                                     tone = if (readCount == totalChapters) "accent" else "info",
@@ -631,6 +658,30 @@ fun BookReaderScreen(
                         },
                         testTag = "reader_review_reminder_btn",
                     )
+                }
+            }
+            LifeosCard {
+                Eyebrow("SPACED REPETITION & GOAL/SKILL LINKS")
+                val goals by vm.goals.collectAsStateWithLifecycle()
+                val skills by vm.skillsInventory.collectAsStateWithLifecycle()
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryBtn(
+                        label = "Generate SM-2 Flashcards",
+                        onClick = { scope.launch { vm.generateSm2CardsForBook(book, saved) } },
+                        testTag = "reader_generate_sm2_btn",
+                    )
+                    goals.firstOrNull { it.status == "active" }?.let { g ->
+                        SecondaryBtn(
+                            label = if (saved.linkedGoalId == g.id) "Linked: ${g.title.take(16)} ✓" else "Link Goal: ${g.title.take(16)}",
+                            onClick = { saveBp(saved.copy(linkedGoalId = g.id)) },
+                        )
+                    }
+                    skills.firstOrNull()?.let { s ->
+                        SecondaryBtn(
+                            label = if (saved.linkedSkillId == s.id) "Linked Skill: ${s.name.take(14)} ✓" else "Link Skill: ${s.name.take(14)}",
+                            onClick = { saveBp(saved.copy(linkedSkillId = s.id)) },
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))

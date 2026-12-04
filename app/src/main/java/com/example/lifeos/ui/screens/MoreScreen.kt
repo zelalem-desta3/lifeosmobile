@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Explore
@@ -38,9 +39,11 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Spa
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.TrendingUp
@@ -125,11 +128,13 @@ fun MoreScreen(
 
             // Intelligence / 9.0
             MoreNavItem("Voice Intelligence", "Speak commands, focus timer, journaling & spoken briefings", Icons.Outlined.Mic, Route.VoiceAssistant, "more_voice", MoreCategory.AI) { c.accent },
-            MoreNavItem("Multi-Agent Council", "Unified orchestration across 8 specialized intelligence agents", Icons.Outlined.Hub, Route.AgentOrchestrator, "more_agents", MoreCategory.AI) { c.info },
+            MoreNavItem("Multi-Agent Council", "Unified orchestration across 24 specialized intelligence agents", Icons.Outlined.Hub, Route.AgentOrchestrator, "more_agents", MoreCategory.AI) { c.info },
             MoreNavItem("Predictive Intelligence", "8 statistical risk & completion probability models", Icons.Outlined.TrendingUp, Route.Predictions, "more_predictions", MoreCategory.AI) { c.warn },
             MoreNavItem("Personal Knowledge Graph", "Explore 11 record types, visual links & semantic discovery", Icons.Outlined.AccountTree, Route.KnowledgeGraph, "more_knowledge_graph", MoreCategory.AI) { c.accent },
             MoreNavItem("Automation Studio", "Trigger-condition-action workflows, marketplace & safety", Icons.Outlined.Bolt, Route.AutomationStudio, "more_automation", MoreCategory.AI) { c.warn },
-            MoreNavItem("Personal Digital Twin", "Simulate 7 future domains safely without modifying records", Icons.Outlined.AutoFixHigh, Route.DigitalTwin, "more_digital_twin", MoreCategory.AI) { c.info },
+            MoreNavItem("Personal Digital Twin", "Simulate 7 future domains & 4-resource tradeoffs safely", Icons.Outlined.AutoFixHigh, Route.DigitalTwin, "more_digital_twin", MoreCategory.AI) { c.info },
+            MoreNavItem("Life Experiments Lab", "Hypothesis testing, daily measurements & outcome charts", Icons.Outlined.Science, Route.ExperimentsLab, "more_experiments_lab", MoreCategory.AI) { c.accent },
+            MoreNavItem("Opportunity Intelligence", "Verified live grants/jobs, fit scoring & application funnel", Icons.Outlined.WorkOutline, Route.OpportunityHub, "more_opportunity_hub", MoreCategory.AI) { c.warn },
             MoreNavItem("Career & Learning", "Objectives, skill gaps, roadmaps, certs, portfolio & jobs", Icons.Outlined.WorkOutline, Route.CareerLearning, "more_career_learning", MoreCategory.AI) { c.accent },
             MoreNavItem("Device Integrations", "OS Widget, Quick Settings Tile, Speech, TTS & Location", Icons.Outlined.Devices, Route.DeviceIntegrations, "more_devices", MoreCategory.AI) { c.info },
             MoreNavItem("Achievements & XP", "Sustainable XP, levels, personal records & challenges", Icons.Outlined.EmojiEvents, Route.Achievements, "more_achievements", MoreCategory.AI) { c.warn },
@@ -137,15 +142,18 @@ fun MoreScreen(
 
             // Core OS
             MoreNavItem("Command Center", "Unified Personal Operating Dashboard & alerts", Icons.Outlined.Explore, Route.CommandCenter, "more_command_center", MoreCategory.CORE) { c.accent },
+            MoreNavItem("Developer & IT Ops Center", "GitHub repos, API lab, IPv4/IPv6 VLANs, hosts, SecOps & deploys", Icons.Outlined.Terminal, Route.DevOpsCenter, "more_devops_center", MoreCategory.CORE) { c.info },
+            MoreNavItem("Document Intelligence Studio", "Upload PDF/DOCX/XLSX/PPTX, diff versions & Writing Studio", Icons.Outlined.Description, Route.DocumentStudio, "more_document_studio", MoreCategory.CORE) { c.accent },
             MoreNavItem("Connected Accounts & Email", "Gmail, Outlook, Calendar OAuth PKCE & AI Inbox Triage", Icons.Outlined.CloudSync, Route.IntegrationsCenter, "more_integrations_center", MoreCategory.CORE) { c.accent },
             MoreNavItem("Global Search & Second Brain", "Semantic search, tags, summaries & 1-tap actions", Icons.Outlined.Search, Route.SecondBrainSearch, "more_global_search", MoreCategory.CORE) { c.info },
             MoreNavItem("Notification & Sound Center", "7 categories, volume, quiet hours & OS channels", Icons.Outlined.NotificationsActive, Route.NotificationCenter, "more_notif_center", MoreCategory.CORE) { c.warn },
             MoreNavItem("Habits", "Custom recurrence, recovery, dependencies & diagnostics", Icons.Outlined.Repeat, Route.Habits, "more_habits", MoreCategory.CORE) { c.accent },
-            MoreNavItem("Calendar Agenda", "Offline day timeline & upcoming events", Icons.Outlined.CalendarMonth, Route.Calendar, "more_calendar", MoreCategory.CORE) { c.info },
+            MoreNavItem("Calendar Agenda", "Multi-timezone agenda, time blocks & external sync", Icons.Outlined.CalendarMonth, Route.Calendar, "more_calendar", MoreCategory.CORE) { c.info },
+            MoreNavItem("Meeting Intelligence", "Agenda, prep checklists, consented transcripts & action extraction", Icons.Outlined.Assignment, Route.MeetingIntelligence, "more_meeting_intelligence", MoreCategory.CORE) { c.accent },
             MoreNavItem("Decision Lab", "Offline weighted decision matrix & bias check", Icons.Outlined.Analytics, Route.Decisions, "more_decisions", MoreCategory.CORE) { c.warn },
             MoreNavItem("Insights", "Daily to Yearly analytics, Operating Score & burn-up", Icons.Outlined.Insights, Route.Insights, "more_insights", MoreCategory.CORE) { c.accent },
             MoreNavItem("Questionnaires", "22 structured templates + AI diagnosis", Icons.Outlined.Assignment, Route.QuestionnairesList, "more_questionnaires", MoreCategory.CORE) { c.info },
-            MoreNavItem("Book Library", "The Inner Edge & 7 curated summaries", Icons.Outlined.MenuBook, Route.LibraryList, "more_library", MoreCategory.CORE) { c.warn },
+            MoreNavItem("Book Library", "22 curated categories, online discovery & SM-2 flashcards", Icons.Outlined.MenuBook, Route.LibraryList, "more_library", MoreCategory.CORE) { c.warn },
             MoreNavItem("Wisdom Toolkit", "10 Advisors, Fear Setting, Models & 25 Biases", Icons.Outlined.Psychology, Route.Wisdom, "more_wisdom", MoreCategory.CORE) { c.accent },
             MoreNavItem("34 Workspaces", "Scholarships, jobs, debts, travel & more", Icons.Outlined.FolderCopy, Route.WorkspacesList, "more_workspaces", MoreCategory.CORE) { c.info },
 

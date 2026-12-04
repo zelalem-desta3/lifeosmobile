@@ -279,6 +279,11 @@ fun CommandCenterScreen(
                                 QuietBtn("Sound Center", icon = Icons.Outlined.NotificationsActive, onClick = { onNavigate(Route.NotificationCenter) }, testTag = "cc_sound_center_btn")
                                 QuietBtn("Insights", onClick = { onNavigate(Route.Insights) }, testTag = "cc_insights_btn")
                                 QuietBtn("Workspaces", onClick = { onNavigate(Route.WorkspacesList) }, testTag = "cc_workspaces_btn")
+                                QuietBtn("DevOps", onClick = { onNavigate(Route.DevOpsCenter) }, testTag = "cc_devops_btn")
+                                QuietBtn("Docs Studio", onClick = { onNavigate(Route.DocumentStudio) }, testTag = "cc_docs_btn")
+                                QuietBtn("Opportunities", onClick = { onNavigate(Route.OpportunityHub) }, testTag = "cc_opportunities_btn")
+                                QuietBtn("Experiments", onClick = { onNavigate(Route.ExperimentsLab) }, testTag = "cc_experiments_btn")
+                                QuietBtn("Meetings", onClick = { onNavigate(Route.MeetingIntelligence) }, testTag = "cc_meetings_btn")
                                 if (featureFlags.isEnabled(LifeXFeatureFlag.PERSONAL_UNIVERSE)) {
                                     QuietBtn("Universe", onClick = { onNavigate(Route.PersonalUniverse) }, testTag = "cc_universe_btn")
                                 }

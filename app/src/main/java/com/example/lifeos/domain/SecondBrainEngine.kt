@@ -44,6 +44,12 @@ object SecondBrainEngine {
         books: List<Book> = emptyList(),
         emails: List<com.example.lifeos.domain.integrations.EmailMessageRecord> = emptyList(),
         bookProgressList: List<BookProgress> = emptyList(),
+        documents: List<com.example.lifeos.domain.docs.DocumentRecord> = emptyList(),
+        opportunities: List<com.example.lifeos.domain.opportunities.OpportunityRecord> = emptyList(),
+        experiments: List<com.example.lifeos.domain.experiments.LifeExperiment> = emptyList(),
+        meetings: List<com.example.lifeos.domain.meetings.MeetingRecord> = emptyList(),
+        githubRepos: List<com.example.lifeos.domain.devops.GitHubRepoRecord> = emptyList(),
+        apiRequests: List<com.example.lifeos.domain.devops.ApiRequestItem> = emptyList(),
     ): List<SearchResultItem> {
         val qLower = query.trim().lowercase()
         val qTokens = tokenize(query)
@@ -57,6 +63,18 @@ object SecondBrainEngine {
                 val body = n.fields["body"].orEmpty()
                 val tags = n.fields["tags"].orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }
                 corpus.add(SearchResultItem(n.id, "note", t.ifBlank { "Untitled Note" }, body.take(180), tags))
+            }
+            // Confidential documents are strictly excluded from Global Search
+            documents.filter { !it.isConfidential }.forEach { doc ->
+                corpus.add(
+                    SearchResultItem(
+                        doc.id,
+                        "document",
+                        doc.title,
+                        "${doc.format.label} · ${doc.summary.ifBlank { doc.content }.take(160)}",
+                        doc.tags + listOf("document", doc.format.label.lowercase()),
+                    ),
+                )
             }
         }
         if (privacy.allowGoals) {
@@ -80,6 +98,17 @@ object SecondBrainEngine {
                         t.id, "task", t.title,
                         "Task (${t.priority}) · ${t.status}" + (t.dueAt?.let { " · Due ${it.take(10)}" } ?: ""),
                         listOf(t.priority, t.status),
+                    ),
+                )
+            }
+            meetings.forEach { m ->
+                corpus.add(
+                    SearchResultItem(
+                        m.id,
+                        "meeting",
+                        m.title,
+                        "${m.dateKey} ${m.startTimeLabel} · ${(m.agendaItems + m.decisions).joinToString(" · ").ifBlank { m.notes }.take(150)}",
+                        listOf("meeting", m.timeZoneId),
                     ),
                 )
             }
@@ -108,6 +137,50 @@ object SecondBrainEngine {
         }
         emails.filter { !it.archived }.forEach { em ->
             corpus.add(SearchResultItem(em.id, "email", em.subject, em.aiSummary.ifBlank { em.snippet }.take(180), listOf(em.category, em.senderEmail)))
+        }
+        opportunities.forEach { opp ->
+            corpus.add(
+                SearchResultItem(
+                    opp.id,
+                    "opportunity",
+                    opp.title,
+                    "${opp.organization} · ${opp.category.label} · Fit ${opp.fitScore}%",
+                    listOf("opportunity", opp.stage.label) + opp.requiredSkills.take(2),
+                ),
+            )
+        }
+        experiments.forEach { exp ->
+            corpus.add(
+                SearchResultItem(
+                    exp.id,
+                    "experiment",
+                    exp.title,
+                    "${exp.domain.label} · ${exp.hypothesis.take(140)}",
+                    listOf("experiment", exp.status),
+                ),
+            )
+        }
+        githubRepos.forEach { repo ->
+            corpus.add(
+                SearchResultItem(
+                    repo.id,
+                    "devops",
+                    repo.fullName,
+                    "GitHub · ${repo.defaultBranch} · CI ${repo.ciStatus} · Health ${repo.healthScore}",
+                    listOf("devops", "github"),
+                ),
+            )
+        }
+        apiRequests.forEach { req ->
+            corpus.add(
+                SearchResultItem(
+                    req.id,
+                    "devops",
+                    "${req.method} ${req.name}",
+                    req.url.take(150),
+                    listOf("devops", "api"),
+                ),
+            )
         }
 
         return corpus.mapNotNull { item ->

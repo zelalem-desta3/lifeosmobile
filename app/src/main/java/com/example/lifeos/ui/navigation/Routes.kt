@@ -57,6 +57,13 @@ sealed interface Route {
     @Serializable data object LifeTimeline : Route
     @Serializable data object ResearchRadar : Route
 
+    // LIFEOS 2.0 Universal Routes
+    @Serializable data object DevOpsCenter : Route
+    @Serializable data object DocumentStudio : Route
+    @Serializable data object OpportunityHub : Route
+    @Serializable data object ExperimentsLab : Route
+    @Serializable data object MeetingIntelligence : Route
+
     // Optional Self-Hosted Server Cloud Screens
     @Serializable data object Account : Route
     @Serializable data object Decisions : Route

@@ -165,6 +165,22 @@ class SecureStorage(context: Context) {
         prefs.edit().putString("int_client_id_$providerKey", clientId.trim()).apply()
     }
 
+    fun getDevOpsToken(scopeKey: String): String =
+        prefs.getString("devops_token_${scopeKey.trim().lowercase()}", "") ?: ""
+
+    fun saveDevOpsToken(scopeKey: String, rawToken: String): Result<String> {
+        val cleaned = rawToken.trim()
+        if (cleaned.length < 4) {
+            return Result.failure(IllegalArgumentException("Token/secret must be at least 4 characters."))
+        }
+        prefs.edit().putString("devops_token_${scopeKey.trim().lowercase()}", cleaned).apply()
+        return Result.success(cleaned)
+    }
+
+    fun clearDevOpsToken(scopeKey: String) {
+        prefs.edit().remove("devops_token_${scopeKey.trim().lowercase()}").apply()
+    }
+
     fun wipeAllSecrets() {
         prefs.edit().clear().apply()
     }

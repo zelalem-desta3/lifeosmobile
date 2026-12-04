@@ -339,10 +339,10 @@ class LifeosUltimateUpgradeTest {
         server = localServer
         val port = localServer.address.port
 
-        // 1. Curated 12 categories coverage
+        // 1. Curated 22 categories coverage
         val merged = CuratedLibraryCatalog.mergedBooks(emptyList(), emptyList())
         val coveredCategories = merged.map { it.category }.toSet()
-        assertEquals(12, CuratedLibraryCatalog.categories.size)
+        assertEquals(22, CuratedLibraryCatalog.categories.size)
         CuratedLibraryCatalog.categories.forEach { cat ->
             assertTrue("Category missing: $cat", cat in coveredCategories)
         }
