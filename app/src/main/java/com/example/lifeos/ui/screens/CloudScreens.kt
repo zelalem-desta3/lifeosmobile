@@ -78,7 +78,6 @@ fun AccountScreen(
     val syncInProgress by vm.syncInProgress.collectAsStateWithLifecycle()
     val lastSyncSummary by vm.lastSyncSummary.collectAsStateWithLifecycle()
     val pendingCount by vm.pendingCount.collectAsStateWithLifecycle()
-    val syncStrategy by vm.syncConflictStrategy.collectAsStateWithLifecycle()
 
     var isRegister by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
@@ -87,6 +86,7 @@ fun AccountScreen(
     var requiresMfa by remember { mutableStateOf(false) }
     var mfaCode by remember { mutableStateOf("") }
     var statusMsg by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var providers by remember { mutableStateOf<List<OAuthProviderInfo>>(emptyList()) }
     var activeSessions by remember { mutableStateOf<List<CloudSessionInfo>>(emptyList()) }
@@ -161,10 +161,10 @@ fun AccountScreen(
                         }
                         StatusPill(pillLabel, tone)
                     }
-                    MutedText("$pendingCount local SQLite record(s) pending upload · Merge strategy: ${syncStrategy.name.replace('_', ' ')}")
+                    MutedText("$pendingCount local item(s) waiting to sync · Mode: Two-Way Auto-Merge (both places stay synced)")
                     lastSyncSummary?.let { sum ->
                         Text(sum.message, style = MaterialTheme.typography.bodyMedium, color = if (sum.errorMessage != null) c.warn else c.text)
-                    } ?: MutedText("Existing offline SQLite records automatically merge with your cloud account on sign-in.")
+                    } ?: MutedText("Existing offline SQLite records automatically merge and copy both ways with your cloud account.")
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrimaryBtn(
                             label = if (syncInProgress) "Syncing…" else "Sync & Merge Now",
@@ -175,7 +175,7 @@ fun AccountScreen(
                             testTag = "account_sync_now_btn",
                         )
                         SecondaryBtn(
-                            label = "Sync Policy",
+                            label = "Server Setup",
                             onClick = { onNavigate(Route.Settings) },
                             testTag = "account_sync_policy_btn",
                         )
@@ -282,12 +282,13 @@ fun AccountScreen(
             if (sessionEmail.isBlank()) {
                 LifeosCard {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChipPill("Sign in", !isRegister, { isRegister = false; requiresMfa = false; statusMsg = null }, testTag = "account_tab_login")
-                        FilterChipPill("Create account", isRegister, { isRegister = true; requiresMfa = false; statusMsg = null }, testTag = "account_tab_register")
+                        FilterChipPill("Sign in", !isRegister, { isRegister = false; requiresMfa = false; statusMsg = null; statusIsError = false }, testTag = "account_tab_login")
+                        FilterChipPill("Create account", isRegister, { isRegister = true; requiresMfa = false; statusMsg = null; statusIsError = false }, testTag = "account_tab_register")
                     }
 
                     if (requiresMfa) {
                         LifeosTextField(mfaCode, { mfaCode = it }, "6-digit MFA code", keyboardType = KeyboardType.Number, testTag = "account_mfa_input")
+                        if (statusMsg != null) Text(statusMsg!!, color = if (statusIsError) c.badText else c.accent, style = MaterialTheme.typography.bodyMedium)
                         PrimaryBtn(
                             label = if (busy) "Verifying…" else "Verify MFA",
                             enabled = !busy && mfaCode.isNotBlank(),
@@ -297,9 +298,13 @@ fun AccountScreen(
                                     vm.verifyMfa(mfaCode)
                                         .onSuccess {
                                             requiresMfa = false
+                                            statusIsError = false
                                             statusMsg = vm.lastSyncSummary.value?.message ?: "Signed in & merged."
                                         }
-                                        .onFailure { statusMsg = it.message }
+                                        .onFailure {
+                                            statusIsError = true
+                                            statusMsg = it.message
+                                        }
                                     busy = false
                                 }
                             },
@@ -312,24 +317,29 @@ fun AccountScreen(
                         }
                         LifeosTextField(email, { email = it }, "Email", keyboardType = KeyboardType.Email, testTag = "account_email_input")
                         LifeosTextField(password, { password = it }, "Password", isPassword = true, testTag = "account_pass_input")
-                        if (statusMsg != null) Text(statusMsg!!, color = c.badText, style = MaterialTheme.typography.bodyMedium)
+                        if (statusMsg != null) Text(statusMsg!!, color = if (statusIsError) c.badText else c.accent, style = MaterialTheme.typography.bodyMedium)
 
                         PrimaryBtn(
                             label = if (busy) "Signing in & merging…" else if (isRegister) "Register & Merge" else "Sign in & Merge",
                             enabled = !busy && email.isNotBlank() && password.isNotBlank(),
                             onClick = {
-                                busy = true; statusMsg = null
+                                busy = true; statusMsg = null; statusIsError = false
                                 scope.launch {
                                     val res = if (isRegister) vm.registerServer(email, password, displayName)
                                     else vm.loginServer(email, password)
                                     res.onSuccess { auth ->
                                         if (auth.requiresMfa) {
                                             requiresMfa = true
+                                            statusIsError = false
                                             statusMsg = "Enter your MFA verification code."
                                         } else {
-                                            statusMsg = vm.lastSyncSummary.value?.message ?: "Signed in."
+                                            statusIsError = false
+                                            statusMsg = vm.lastSyncSummary.value?.message ?: "Signed in & synced."
                                         }
-                                    }.onFailure { statusMsg = it.message }
+                                    }.onFailure {
+                                        statusIsError = true
+                                        statusMsg = it.message
+                                    }
                                     busy = false
                                 }
                             },

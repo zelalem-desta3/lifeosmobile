@@ -1,0 +1,1593 @@
+# LIFEOS UNIVERSAL
+## Complete Product Evolution, Architecture and Implementation Specification
+
+VERSION: LIFEOS 2.0 → LIFEOS 3.0
+PRODUCT TYPE: Intelligent Personal Operating System
+PLATFORMS: Android, Web, Backend, Connected Services
+DEVELOPMENT APPROACH: Sequential, modular, production-oriented
+
+---
+
+# 1. THE MISSION
+
+Transform the existing LIFEOS application into a comprehensive personal digital operating environment.
+
+LIFEOS must become a system capable of understanding personal objectives, organizing information, allocating resources, coordinating intelligent agents, executing approved actions, managing digital services, measuring results and continuously improving the user's life.
+
+This is not a conventional productivity application.
+
+It must combine the strongest practical capabilities of:
+
+- Personal operating systems.
+- Intelligent executive assistants.
+- Project management platforms.
+- Financial management systems.
+- Knowledge management systems.
+- AI agent platforms.
+- Research and learning environments.
+- Automation platforms.
+- Personal CRM systems.
+- Developer and IT operations platforms.
+- Digital security and personal data infrastructure.
+
+The product must have one integrated intelligence and execution layer rather than disconnected tools.
+
+# 2. NON-NEGOTIABLE DEVELOPMENT RULES
+
+Before implementation:
+
+1. Inspect the complete existing LIFEOS repository.
+2. Identify the current 2.0 architecture and existing modules.
+3. Read existing documentation and project history.
+4. Identify implemented, partially implemented and missing features.
+5. Inspect backend APIs, database schemas, migrations and background jobs.
+6. Inspect mobile navigation, shared components and web functionality.
+7. Inspect existing authentication, AI, notification and synchronization systems.
+8. Identify duplicated features and technical debt.
+9. Preserve all functional existing capabilities.
+10. Establish a baseline with real automated tests.
+
+Do not rebuild existing features without a technical reason.
+
+Do not replace working code with mock data.
+
+Do not claim features are implemented when they are only represented in the interface.
+
+Maintain a feature inventory with the following statuses:
+
+- Existing and verified.
+- Existing but incomplete.
+- Requires improvement.
+- New implementation.
+- Blocked by external integration.
+- Tested and production-ready.
+
+Every new feature must be integrated with existing systems.
+
+# 3. PRODUCT-WIDE EXPERIENCE
+
+Create a premium and consistent design system.
+
+Visual identity:
+- Deep navy foundation.
+- Cyan accents.
+- Professional typography.
+- Carefully structured information density.
+- Elegant transitions.
+- High-quality charts.
+- Accessible controls.
+- Light and dark themes.
+- Consistent iconography.
+- Responsive layouts.
+- Excellent empty, loading, success and error states.
+
+Create:
+- Global navigation.
+- Universal command palette.
+- Universal search.
+- Contextual action menus.
+- Customizable dashboard.
+- Global notifications.
+- Integration center.
+- Privacy center.
+- Personal profile.
+- System health dashboard.
+
+The interface must prioritize functionality and clarity over decoration.
+
+# 4. LIFEOS PRIME: CENTRAL INTELLIGENCE
+
+Build LIFEOS PRIME as the central coordination system.
+
+Responsibilities:
+- Understand user objectives.
+- Maintain authorized contextual knowledge.
+- Coordinate specialized agents.
+- Interpret natural-language instructions.
+- Generate plans.
+- Evaluate alternatives.
+- Execute approved workflows.
+- Monitor outcomes.
+- Detect failures.
+- Recommend improvements.
+
+Implement:
+
+A. Context engine
+- User objectives.
+- Preferences.
+- Available resources.
+- Current projects.
+- Commitments.
+- Relevant history.
+- Authorized connected information.
+
+B. Reasoning and planning engine
+- Goal decomposition.
+- Dependency analysis.
+- Prioritization.
+- Scenario comparison.
+- Resource allocation.
+- Deadline management.
+
+C. Execution engine
+- Tool selection.
+- Permission verification.
+- Action preview.
+- Approval requirements.
+- Execution.
+- Result verification.
+- Audit recording.
+
+D. Memory and knowledge engine
+- Structured personal memory.
+- Searchable documents.
+- Context retrieval.
+- Knowledge relationships.
+- User-controlled retention.
+- Data deletion and export.
+
+E. AI provider management
+- Configurable providers.
+- Model selection.
+- Cost tracking.
+- Token usage.
+- Rate limiting.
+- Fallback providers.
+- Local and remote model support where feasible.
+
+# 5. SPECIALIZED AI AGENT WORKFORCE
+
+Build a coordinated agent ecosystem.
+
+Agents:
+
+1. LIFEOS Prime Agent.
+2. Executive Strategy Agent.
+3. Personal Secretary Agent.
+4. Productivity Agent.
+5. Project Management Agent.
+6. Research Agent.
+7. Career Intelligence Agent.
+8. Financial Analyst Agent.
+9. Learning and Education Agent.
+10. Knowledge Curator Agent.
+11. Communication Agent.
+12. Developer Agent.
+13. Network Operations Agent.
+14. Cybersecurity Guardian Agent.
+15. Document Intelligence Agent.
+16. Opportunity Discovery Agent.
+17. Resource Allocation Agent.
+18. Personal Risk Agent.
+19. Health and Wellness Agent.
+20. Automation Agent.
+21. Data Synchronization Agent.
+22. Quality Assurance Agent.
+23. Compliance and Audit Agent.
+24. Recovery Agent.
+
+Each agent requires:
+
+- Defined responsibilities.
+- Explicit tools.
+- Input and output contracts.
+- Scoped permissions.
+- Persistent execution state.
+- Error handling.
+- Execution history.
+- Cost and usage tracking.
+- Inter-agent communication.
+- Human approval for consequential actions.
+
+Build an agent orchestration engine supporting:
+
+- Sequential workflows.
+- Parallel execution.
+- Conditional workflows.
+- Delegation.
+- Task handoff.
+- Result aggregation.
+- Retry and recovery.
+- Timeout management.
+- Cancellation.
+- Emergency stop.
+
+Agents must not independently acquire additional permissions or bypass approval requirements.
+
+# 6. ADVANCED ACTION AND EXECUTION MANAGER
+
+Build a complete personal and professional execution platform.
+
+Task management:
+- Tasks.
+- Subtasks.
+- Checklists.
+- Dependencies.
+- Recurring tasks.
+- Priorities.
+- Deadlines.
+- Reminders.
+- Attachments.
+- Comments.
+- Time estimates.
+- Actual time tracking.
+- Labels.
+- Contexts.
+- Custom fields.
+- Bulk actions.
+- Task templates.
+
+Project management:
+- Projects.
+- Milestones.
+- Deliverables.
+- Kanban boards.
+- Gantt timelines.
+- Project calendars.
+- Project budgets.
+- Project resources.
+- Progress tracking.
+- Risk registers.
+- Team assignments.
+- Dependencies.
+- Project documentation.
+- Project reports.
+
+Planning:
+- Daily planning.
+- Weekly planning.
+- Monthly planning.
+- Quarterly planning.
+- Annual planning.
+- Goal decomposition.
+- Time blocking.
+- Adaptive scheduling.
+- Automatic rescheduling.
+- Workload balancing.
+
+Execution intelligence:
+- Automatic task breakdown.
+- Smart prioritization.
+- Deadline risk detection.
+- Overdue recovery.
+- Suggested next actions.
+- Work session tracking.
+- Completion verification.
+- Execution analytics.
+
+Create a unified action model so emails, meetings, books, documents, opportunities and projects can generate actionable tasks.
+
+# 7. CALENDAR AND TIME INTELLIGENCE
+
+Implement:
+
+- Daily calendar.
+- Weekly calendar.
+- Monthly calendar.
+- Agenda view.
+- Time blocking.
+- Recurring events.
+- Multiple calendars.
+- Meeting management.
+- Appointment tracking.
+- Calendar sharing.
+- Time-zone support.
+- Conflict detection.
+- Focus-time protection.
+- Schedule recommendations.
+- Calendar synchronization.
+- Automatic rescheduling with approval.
+
+Introduce a 90-minute work-session framework.
+
+Track:
+- Planned time.
+- Actual time.
+- Interruptions.
+- Focus sessions.
+- Time allocation.
+- Activity categories.
+- Weekly time distribution.
+
+Compare the user's intended schedule with actual activity.
+
+Generate realistic recommendations.
+
+# 8. EMAIL AND UNIVERSAL COMMUNICATION HUB
+
+Build a secure integration and communication platform.
+
+Supported providers:
+- Gmail.
+- Microsoft Outlook.
+- Google Calendar.
+- Microsoft Calendar.
+- Additional providers through modular connectors.
+
+Email functions:
+- Multiple accounts.
+- Inbox synchronization.
+- Selective synchronization.
+- Email search.
+- Advanced filtering.
+- Labels and categories.
+- Important-message detection.
+- Attachment indexing.
+- Conversation grouping.
+- Thread summaries.
+- Deadline extraction.
+- Email-to-task conversion.
+- Meeting extraction.
+- Follow-up tracking.
+- Suggested replies.
+- Draft creation.
+- Sending with approval.
+- Archive and organization with approval.
+
+Synchronization architecture:
+- OAuth 2.0.
+- Minimum required scopes.
+- Incremental synchronization.
+- Pagination.
+- Background processing.
+- Retry queues.
+- Duplicate detection.
+- Conflict handling.
+- Sync checkpoints.
+- Sync history.
+- Manual synchronization.
+- Disconnect and revocation.
+
+Security:
+- Never request email account passwords.
+- Encrypt access and refresh tokens.
+- Protect sensitive data.
+- Use official provider APIs.
+- Respect provider rate limits.
+- Obtain permission before external actions.
+- Never transmit messages without authorization.
+
+Communication hub:
+- Email.
+- Contacts.
+- Meeting records.
+- Authorized messaging integrations.
+- Communication history.
+- Follow-up reminders.
+- Relationship management.
+
+# 9. PERSONAL DIGITAL TWIN
+
+Create a dynamic model of the user's personal and professional situation.
+
+Represent:
+
+- Goals.
+- Skills.
+- Experience.
+- Projects.
+- Time.
+- Finances.
+- Commitments.
+- Learning.
+- Resources.
+- Preferences.
+- Historical decisions.
+
+Simulation capabilities:
+
+- Career scenario simulation.
+- Learning-path comparison.
+- Financial scenario analysis.
+- Project feasibility.
+- Schedule feasibility.
+- Resource allocation.
+- Opportunity-cost analysis.
+- Long-term planning.
+
+Each simulation must contain:
+- Input assumptions.
+- Scenario definitions.
+- Estimated outcomes.
+- Risk analysis.
+- Confidence levels.
+- Uncertainty.
+- Comparison.
+- Decision history.
+
+Never present hypothetical scenarios as guaranteed predictions.
+
+# 10. RESOURCE ALLOCATION INTELLIGENCE
+
+Manage four major resources:
+
+1. Time.
+2. Money.
+3. Attention.
+4. Energy.
+
+Features:
+- Resource availability.
+- Resource demand.
+- Allocation planning.
+- Capacity management.
+- Opportunity-cost calculation.
+- Workload detection.
+- Priority recommendations.
+- Resource utilization reports.
+- Scenario comparison.
+
+Answer:
+- Where are resources being wasted?
+- Which activity has the highest potential value?
+- Which project deserves more attention?
+- What should be postponed?
+- What can be automated?
+- What should be stopped?
+
+# 11. STRATEGY AUTOPILOT AND DECISION LAB
+
+Build a strategic management engine.
+
+Features:
+- Strategic objectives.
+- Long-term plans.
+- Short-term execution.
+- Milestones.
+- Progress indicators.
+- Strategic assumptions.
+- Dependency mapping.
+- Alternative strategies.
+- Decision records.
+- Risk assessment.
+- Outcome measurement.
+
+Strategy Autopilot:
+- Monitor objectives.
+- Detect deviations.
+- Identify blockers.
+- Analyze causes.
+- Recommend corrective actions.
+- Update proposed schedules.
+- Request approval before changing important plans.
+- Compare actual results with expectations.
+
+Decision Lab:
+- Decision journals.
+- Pros and cons.
+- Weighted scoring.
+- Scenario simulation.
+- Expected-value analysis.
+- Risk analysis.
+- Opportunity costs.
+- Decision reviews.
+- Historical outcome tracking.
+
+# 12. OPPORTUNITY INTELLIGENCE ENGINE
+
+Create a system that discovers and manages opportunities.
+
+Categories:
+- Employment.
+- Remote work.
+- Freelancing.
+- Scholarships.
+- Research positions.
+- Grants.
+- Certifications.
+- Competitions.
+- Entrepreneurship.
+- Business partnerships.
+- Investment research.
+- Professional development.
+
+Features:
+- Authorized web research.
+- Source verification.
+- Eligibility assessment.
+- Skills matching.
+- Deadline tracking.
+- Financial-value estimation.
+- Opportunity ranking.
+- Duplicate detection.
+- Application management.
+- Document preparation.
+- Follow-up scheduling.
+- Outcome tracking.
+
+Opportunity pipeline:
+
+DISCOVERED → EVALUATED → SHORTLISTED → PREPARED → APPLIED → FOLLOW-UP → OUTCOME.
+
+Every opportunity must preserve source URLs, retrieval dates and relevant evidence.
+
+# 13. PERSONAL FINANCIAL COMMAND CENTER
+
+Create a comprehensive financial management module.
+
+Features:
+- Income tracking.
+- Expense tracking.
+- Budgets.
+- Categories.
+- Cash-flow analysis.
+- Debt management.
+- Savings goals.
+- Financial obligations.
+- Recurring payments.
+- Subscription management.
+- Financial forecasts.
+- Spending trends.
+- Financial reports.
+- Financial document storage.
+- Currency support.
+- Exchange-rate tracking through reliable providers.
+
+Add:
+- Net-worth tracking.
+- Financial scenario simulation.
+- Emergency fund planning.
+- Goal-based savings.
+- Subscription renewal alerts.
+- Payment reminders.
+
+Use manual entry and authorized financial integrations. Never store banking passwords or perform transfers without explicit approval.
+
+# 14. GLOBAL BOOK AND KNOWLEDGE LIBRARY
+
+Create LIFEOS LIBRARY as a premium reading and knowledge platform.
+
+Book categories:
+
+1. Psychology.
+2. Human behavior.
+3. Personal development.
+4. Productivity.
+5. Focus and concentration.
+6. Entrepreneurship.
+7. Business strategy.
+8. Finance.
+9. Economics.
+10. Software engineering.
+11. Computer science.
+12. Artificial intelligence.
+13. Machine learning.
+14. Cybersecurity.
+15. Computer networking.
+16. Leadership.
+17. Management.
+18. Philosophy.
+19. Critical thinking.
+20. Communication.
+21. Negotiation.
+22. History and science.
+
+Initial curated titles:
+
+- Atomic Habits.
+- Deep Work.
+- The Psychology of Money.
+- Thinking, Fast and Slow.
+- The Lean Startup.
+- Clean Code.
+- The Pragmatic Programmer.
+- Designing Data-Intensive Applications.
+- Computer Networking: A Top-Down Approach.
+- The Art of War.
+- The Effective Executive.
+- Zero to One.
+- Good Strategy Bad Strategy.
+- The Innovator's Dilemma.
+- The Intelligent Investor.
+
+Library functions:
+- Verified metadata.
+- Authors.
+- Publication dates.
+- Categories.
+- Publisher information.
+- Source-attributed ratings.
+- Reviews.
+- Reading difficulty.
+- Reading duration.
+- Personalized discovery.
+- Reading lists.
+- Reading goals.
+- Reading streaks.
+- Progress tracking.
+- Bookmarks.
+- Highlights.
+- Notes.
+- Reading history.
+- Search.
+- Recommendations.
+- Knowledge extraction.
+- Review reminders.
+- Practical exercises.
+- Retention assessments.
+
+Integrate legitimate book discovery services such as Google Books and Open Library.
+
+Use licensed texts, public-domain works, authorized previews and legal purchase or library links. Never distribute unauthorized copyrighted books.
+
+# 15. SKILL MASTERY AND EDUCATION ENGINE
+
+Create a structured learning environment.
+
+Features:
+- Skill trees.
+- Learning roadmaps.
+- Competency levels.
+- Prerequisites.
+- Learning resources.
+- Study plans.
+- Practice exercises.
+- Coding challenges.
+- Technical labs.
+- Quizzes.
+- Adaptive assessments.
+- Spaced repetition.
+- Flashcards.
+- Knowledge retention.
+- Certification preparation.
+- Portfolio evidence.
+- Skill progress reports.
+
+Support structured learning paths for:
+- Programming.
+- Networking.
+- Cybersecurity.
+- AI and machine learning.
+- Data science.
+- Business.
+- Finance.
+- Communication.
+- Leadership.
+
+Measure practical competency, not merely course completion.
+
+# 16. LIFE EXPERIMENTS LAB
+
+Create a scientific personal improvement environment.
+
+Users can create experiments with:
+
+- Hypothesis.
+- Objective.
+- Baseline.
+- Variables.
+- Duration.
+- Daily observations.
+- Measurements.
+- Results.
+- Conclusions.
+- Follow-up experiments.
+
+Examples:
+- Focus improvement.
+- Reading consistency.
+- Learning methods.
+- Work schedules.
+- Digital distraction reduction.
+- Financial habits.
+
+Support experiment comparisons, charts and evidence-based recommendations.
+
+# 17. PERSONAL KNOWLEDGE GRAPH AND SECOND BRAIN
+
+Create a connected information environment.
+
+Connect:
+- Notes.
+- Documents.
+- Books.
+- Emails.
+- Projects.
+- Tasks.
+- Contacts.
+- Research.
+- Decisions.
+- Learning resources.
+- Goals.
+- Opportunities.
+
+Features:
+- Full-text search.
+- Semantic search.
+- Tags.
+- Backlinks.
+- Relationships.
+- Knowledge graphs.
+- Automatic classification.
+- Document indexing.
+- Source attribution.
+- Saved searches.
+- Personal knowledge retrieval.
+
+The user should be able to discover relationships between information without manually organizing everything.
+
+# 18. DOCUMENT INTELLIGENCE AND WRITING STUDIO
+
+Build a professional document management environment.
+
+Supported formats:
+- PDF.
+- DOCX.
+- XLSX.
+- PPTX.
+- TXT.
+- Markdown.
+- Images.
+- Scanned documents where OCR is supported.
+
+Capabilities:
+- Document indexing.
+- OCR.
+- Search.
+- Classification.
+- Metadata extraction.
+- Summaries.
+- Information extraction.
+- Version history.
+- Document comparison.
+- Secure sharing.
+- Expiration tracking.
+- Digital archive.
+
+Writing Studio:
+- Professional email writing.
+- Reports.
+- Proposals.
+- CVs.
+- Cover letters.
+- Research documents.
+- Technical documentation.
+- Meeting notes.
+- Business plans.
+- Book manuscripts.
+
+Support reusable templates, document export, version management and user approval.
+
+# 19. PERSONAL CRM AND ACCOUNTABILITY NETWORK
+
+Build relationship and commitment management.
+
+Personal CRM:
+- Contacts.
+- Organizations.
+- Relationship history.
+- Important dates.
+- Follow-ups.
+- Meetings.
+- Notes.
+- Reminders.
+- Contact groups.
+- Communication records.
+
+Accountability:
+- Personal commitments.
+- Shared objectives.
+- Accountability partners.
+- Delegated actions.
+- Team responsibilities.
+- Progress reporting.
+- Review schedules.
+
+Allow users to control what is shared and with whom.
+
+# 20. PERSONAL RISK RADAR AND SECURITY GUARDIAN
+
+Build two connected systems.
+
+Personal Risk Radar:
+- Deadline risks.
+- Project delays.
+- Financial pressure.
+- Overdue commitments.
+- Certification expiry.
+- Schedule overload.
+- Missed follow-ups.
+- Backup failures.
+- Synchronization failures.
+- Integration failures.
+
+Security Guardian:
+- Account security.
+- Session monitoring.
+- Permission review.
+- Suspicious activity detection.
+- Credential hygiene.
+- Integration health.
+- Backup verification.
+- Security notifications.
+- Incident management.
+
+Create a risk register with:
+- Risk.
+- Likelihood.
+- Impact.
+- Severity.
+- Owner.
+- Mitigation.
+- Status.
+- Resolution history.
+
+# 21. AUTOMATION STUDIO
+
+Create a powerful visual workflow builder.
+
+Workflow components:
+- Triggers.
+- Conditions.
+- Filters.
+- Actions.
+- Branches.
+- Delays.
+- Approvals.
+- Notifications.
+- Integrations.
+- Scheduled execution.
+- Error handling.
+
+Examples:
+
+Email workflow:
+1. Detect important incoming email.
+2. Analyze the message.
+3. Extract requested actions.
+4. Identify deadlines.
+5. Suggest tasks.
+6. Propose calendar events.
+7. Request approval.
+8. Execute approved operations.
+9. Record the result.
+
+Career workflow:
+1. Discover new job opportunities.
+2. Evaluate eligibility.
+3. Compare requirements.
+4. Prepare an application checklist.
+5. Identify missing documents.
+6. Schedule the deadline.
+7. Track application status.
+
+Reading workflow:
+1. Add a book.
+2. Create a reading plan.
+3. Allocate reading sessions.
+4. Record progress.
+5. Schedule review.
+6. Create knowledge notes.
+
+Include workflow templates, execution history, retry controls and audit logs.
+
+# 22. DEVELOPER AND IT OPERATIONS CENTER
+
+Create a professional technical command center.
+
+Code Project Manager:
+- GitHub repositories.
+- Branches.
+- Issues.
+- Pull requests.
+- Releases.
+- Commit history.
+- Milestones.
+- Project status.
+
+Development Environment Manager:
+- Project environments.
+- Dependencies.
+- Build status.
+- Test status.
+- Deployment tracking.
+- Configuration management.
+
+API Workspace:
+- REST APIs.
+- HTTP methods.
+- Request collections.
+- Authentication configuration.
+- Response inspection.
+- API testing.
+- Documentation.
+
+Network Toolkit:
+- IP calculator.
+- Subnet calculator.
+- IPv4 and IPv6.
+- VLAN planner.
+- Routing documentation.
+- Network inventory.
+- Topology diagrams.
+- Address management.
+
+Infrastructure Monitor:
+- Device availability.
+- Network monitoring.
+- Server monitoring.
+- Resource metrics.
+- Event notifications.
+- Historical performance.
+- Monitoring dashboards.
+
+Security Operations:
+- Vulnerability management.
+- Security checks.
+- Incident tracking.
+- Risk assessment.
+- Audit records.
+- Security documentation.
+
+Server Inventory:
+- Device records.
+- IP addresses.
+- Hardware.
+- Software.
+- Maintenance.
+- Warranties.
+- Configuration records.
+
+Backup Manager:
+- Backup schedules.
+- Verification.
+- Recovery plans.
+- Integrity checks.
+- Retention policies.
+
+Deployment Tracker:
+- CI/CD history.
+- Build status.
+- Release tracking.
+- Deployment approvals.
+- Rollback records.
+
+All network and infrastructure operations must use authorized systems, scoped credentials, read-only defaults and approval-gated configuration changes.
+
+# 23. MEETING INTELLIGENCE AND COMMUNICATION
+
+Features:
+- Meeting preparation.
+- Agendas.
+- Notes.
+- Decisions.
+- Action extraction.
+- Follow-up tracking.
+- Meeting history.
+- Calendar integration.
+- Authorized transcription.
+- Speaker identification where appropriate and permitted.
+
+Support manual notes and uploaded recordings.
+
+Respect consent and privacy laws when recording or transcribing conversations.
+
+# 24. ASSET, HOME, TRAVEL AND PERSONAL LIFE MANAGEMENT
+
+Asset Manager:
+- Devices.
+- Equipment.
+- Ownership.
+- Purchase dates.
+- Warranties.
+- Maintenance.
+- Depreciation.
+- Asset documents.
+
+Home and Life Manager:
+- Household tasks.
+- Maintenance.
+- Shopping lists.
+- Recurring responsibilities.
+- Inventory.
+- Family commitments.
+
+Travel Intelligence:
+- Itineraries.
+- Reservations.
+- Travel budgets.
+- Documents.
+- Packing lists.
+- Destination research.
+- Travel reminders.
+- Schedule integration.
+
+Digital Legacy Manager:
+- Emergency instructions.
+- Trusted contacts.
+- Important records.
+- Succession documents.
+- Authorized access procedures.
+
+Never release protected information or transfer ownership without an explicit authorized process.
+
+# 25. HEALTH AND WELLNESS
+
+Create an optional and private personal wellness environment.
+
+Features:
+- Sleep tracking.
+- Exercise.
+- Nutrition.
+- Hydration.
+- Activity tracking.
+- Wellness journals.
+- Personal routines.
+- Goals.
+- Progress.
+- Trends.
+
+Use authorized device integrations where supported.
+
+Health information must be separately permission-controlled, encrypted and excluded from unrelated AI processing unless the user explicitly authorizes it.
+
+Do not present wellness analytics as medical diagnoses.
+
+# 26. PERSONAL ANALYTICS AND INTELLIGENCE DASHBOARD
+
+Create a unified analytics environment.
+
+Measure:
+- Time usage.
+- Goal achievement.
+- Task completion.
+- Project progress.
+- Learning progress.
+- Reading consistency.
+- Financial performance.
+- Resource allocation.
+- Opportunity pipeline.
+- Workload.
+- Automation performance.
+- Agent reliability.
+- Synchronization health.
+
+Include:
+- Daily reports.
+- Weekly reports.
+- Monthly reports.
+- Quarterly reviews.
+- Annual reviews.
+- Trend comparisons.
+- Forecasts.
+- Actionable recommendations.
+
+Clearly distinguish measured results from estimates and predictions.
+
+# 27. UNIVERSAL INTEGRATION GATEWAY
+
+Create a modular connection framework.
+
+Support:
+- Google services.
+- Microsoft services.
+- GitHub.
+- Approved cloud storage providers.
+- Calendar services.
+- Email services.
+- Book discovery services.
+- AI providers.
+- Financial data providers.
+- Authorized network systems.
+
+Architecture:
+- OAuth management.
+- API credential management.
+- Webhooks.
+- Provider adapters.
+- Rate limiting.
+- Retry policies.
+- Connection health.
+- Permission scopes.
+- Sync checkpoints.
+- Error reporting.
+
+Use an MCP-compatible tool gateway where useful, with explicit schemas, authentication and permission validation.
+
+Never allow arbitrary external tools to bypass LIFEOS authorization.
+
+# 28. UNIVERSAL SEARCH AND COMMAND CENTER
+
+Create a global command interface.
+
+The user should be able to type:
+
+"Find my unfinished projects."
+
+"Show all important emails from this week."
+
+"How much did I spend this month?"
+
+"Create a six-month cybersecurity learning plan."
+
+"Find the documents related to my current job application."
+
+"Compare my planned and actual time this week."
+
+"Show opportunities with approaching deadlines."
+
+"Prepare tomorrow's schedule."
+
+The command system must:
+- Understand intent.
+- Resolve references.
+- Retrieve authorized information.
+- Preview actions.
+- Request confirmation.
+- Execute.
+- Verify.
+- Record results.
+
+Provide universal search across all connected, indexed and authorized data.
+
+# 29. ADVANCED MOBILE AND WEB EXPERIENCE
+
+Android:
+- Native-feeling navigation.
+- Local-first architecture.
+- SQLite persistence.
+- Background synchronization.
+- Push and local notifications.
+- Secure storage.
+- Biometric protection where supported.
+- Offline functionality.
+- Battery-efficient background processing.
+- Accessibility.
+- Deep links.
+- Share integration.
+
+Web:
+- Responsive command center.
+- Advanced dashboards.
+- Data tables.
+- Analytics.
+- Workflow editor.
+- Document workspace.
+- Administration.
+- Integration management.
+
+Cross-platform:
+- Shared domain models.
+- Shared API contracts.
+- Consistent permissions.
+- Multi-device synchronization.
+- Conflict management.
+- Session security.
+
+Huawei P40 Lite and EMUI 12 compatibility is mandatory.
+
+Do not require Google Play Services for essential application functionality.
+
+Use compatible alternatives for notifications, authentication, background execution and device services.
+
+# 30. DATA, BACKEND AND INFRASTRUCTURE
+
+Inspect and extend the existing stack before introducing replacements.
+
+Potential architectural foundations:
+- Expo and React Native.
+- TypeScript.
+- Existing Next.js web application.
+- Express backend.
+- MongoDB.
+- Redis.
+- BullMQ.
+- SQLite.
+- Shared packages.
+- Existing AI provider abstractions.
+
+Introduce or improve:
+
+A. Domain services
+- User service.
+- Identity service.
+- Task service.
+- Project service.
+- Calendar service.
+- Email service.
+- Knowledge service.
+- Book service.
+- Finance service.
+- Opportunity service.
+- Agent service.
+- Automation service.
+- Analytics service.
+- Integration service.
+- Security service.
+
+B. Background processing
+- Job queues.
+- Scheduled jobs.
+- Event processing.
+- Webhook processing.
+- Retry policies.
+- Dead-letter queues.
+- Job monitoring.
+
+C. Data architecture
+- Versioned schemas.
+- Validated API contracts.
+- Database indexes.
+- Transaction boundaries.
+- Data retention.
+- Migration management.
+- Backup and recovery.
+
+D. Synchronization
+- Local-first writes.
+- Incremental synchronization.
+- Conflict detection.
+- Conflict resolution.
+- Idempotency.
+- Checkpoints.
+- Retry queues.
+- Multi-device consistency.
+
+E. Reliability
+- Structured logs.
+- Metrics.
+- Tracing.
+- Error reporting.
+- Health checks.
+- Rate limiting.
+- Graceful degradation.
+
+Do not introduce unnecessary infrastructure or duplicate existing services.
+
+# 31. SECURITY AND PRIVACY ARCHITECTURE
+
+Implement defense in depth.
+
+Requirements:
+- Secure authentication.
+- MFA.
+- Session management.
+- Device authorization.
+- Role-based permissions.
+- OAuth 2.0.
+- Encrypted tokens.
+- Secure local storage.
+- Data encryption.
+- API authorization.
+- Input validation.
+- Rate limiting.
+- Audit trails.
+- Secure backup.
+- Data export.
+- Account deletion.
+- Integration revocation.
+- Privacy controls.
+
+Create an action permission system:
+
+LEVEL 0: Read-only information.
+
+LEVEL 1: Internal data creation and organization.
+
+LEVEL 2: Internal data modification.
+
+LEVEL 3: External action requiring user confirmation.
+
+LEVEL 4: High-impact operation requiring additional confirmation and verification.
+
+Users must be able to inspect, revoke and limit agent permissions.
+
+Provide an emergency stop that cancels eligible running workflows.
+
+# 32. COMPLETE TESTING AND QUALITY ENGINEERING
+
+No phase is complete without evidence.
+
+Run:
+
+- TypeScript checks.
+- Linting.
+- Unit tests.
+- Integration tests.
+- API tests.
+- Database tests.
+- Synchronization tests.
+- Agent permission tests.
+- Automation tests.
+- Security tests.
+- End-to-end tests.
+- Android builds.
+- Physical-device tests.
+- Performance tests.
+- Accessibility checks.
+
+Critical test scenarios:
+
+1. Create and synchronize a task offline.
+2. Reconnect and resolve synchronization conflicts.
+3. Connect Gmail securely.
+4. Synchronize email incrementally.
+5. Convert an email into a task.
+6. Create a calendar event with approval.
+7. Search across authorized documents.
+8. Add a book and track reading progress.
+9. Generate and assess a learning plan.
+10. Run a multi-agent workflow.
+11. Stop a running automation.
+12. Recover a failed background job.
+13. Revoke an external integration.
+14. Restore a verified backup.
+15. Test unauthorized action rejection.
+16. Test the application without Google Play Services.
+17. Test Huawei P40 Lite runtime performance.
+
+Maintain regression tests for all existing LIFEOS functionality.
+
+# 33. SEQUENTIAL DEVELOPMENT ROADMAP
+
+This is the required implementation order.
+
+PHASE 0 — COMPLETE SYSTEM AUDIT
+- Inspect the existing repository.
+- Map every module.
+- Identify existing capabilities.
+- Identify technical debt.
+- Establish tests and baseline.
+- Produce a verified architecture document.
+
+PHASE 1 — FOUNDATION AND DESIGN SYSTEM
+- Shared components.
+- Navigation.
+- Domain contracts.
+- Integration permissions.
+- Event infrastructure.
+- Global search foundation.
+- Error handling.
+
+PHASE 2 — ADVANCED ACTION MANAGER
+- Tasks.
+- Projects.
+- Scheduling.
+- Time tracking.
+- Goal execution.
+- Dependencies.
+- Reporting.
+
+PHASE 3 — CALENDAR AND TIME INTELLIGENCE
+- Calendar integrations.
+- Time blocking.
+- Conflict detection.
+- Adaptive scheduling.
+- Time analytics.
+
+PHASE 4 — EMAIL AND COMMUNICATION HUB
+- OAuth.
+- Gmail.
+- Outlook.
+- Synchronization.
+- Email intelligence.
+- Email-to-task.
+- Approval-based external actions.
+
+PHASE 5 — GLOBAL BOOK AND KNOWLEDGE LIBRARY
+- Book discovery.
+- Metadata.
+- Ratings.
+- Reading management.
+- Notes.
+- Learning resources.
+- Knowledge extraction.
+
+PHASE 6 — FINANCE AND RESOURCE INTELLIGENCE
+- Budgets.
+- Cash flow.
+- Debt.
+- Subscriptions.
+- Financial goals.
+- Resource allocation.
+
+PHASE 7 — CAREER AND OPPORTUNITY INTELLIGENCE
+- Research.
+- Job discovery.
+- Scholarships.
+- Freelance opportunities.
+- Application management.
+- Opportunity scoring.
+
+PHASE 8 — SKILL MASTERY AND LIFE EXPERIMENTS
+- Skill trees.
+- Learning paths.
+- Assessments.
+- Spaced repetition.
+- Practical exercises.
+- Experiments.
+
+PHASE 9 — PERSONAL KNOWLEDGE GRAPH
+- Document intelligence.
+- Search.
+- Semantic indexing.
+- Backlinks.
+- Relationships.
+- Second brain.
+
+PHASE 10 — PERSONAL DIGITAL TWIN
+- Context model.
+- Scenario engine.
+- Simulation.
+- Decision comparison.
+- Uncertainty analysis.
+
+PHASE 11 — STRATEGY AUTOPILOT AND DECISION LAB
+- Strategy monitoring.
+- Deviation detection.
+- Decision journals.
+- Corrective recommendations.
+- Outcome analysis.
+
+PHASE 12 — LIFEOS PRIME AND AGENT WORKFORCE
+- Agent runtime.
+- Agent registry.
+- Tool gateway.
+- Orchestration.
+- Inter-agent workflows.
+- Permissions.
+- Execution verification.
+
+PHASE 13 — AUTOMATION STUDIO
+- Workflow builder.
+- Triggers.
+- Conditions.
+- Actions.
+- Approval checkpoints.
+- Recovery.
+
+PHASE 14 — DEVELOPER AND IT OPERATIONS CENTER
+- GitHub.
+- API workspace.
+- Network toolkit.
+- Infrastructure monitoring.
+- Security operations.
+- Deployment management.
+- Backup management.
+
+PHASE 15 — PERSONAL CRM AND LIFE MANAGEMENT
+- Contacts.
+- Relationships.
+- Accountability.
+- Meetings.
+- Home management.
+- Assets.
+- Travel.
+- Digital legacy.
+- Optional wellness.
+
+PHASE 16 — RISK RADAR AND SECURITY GUARDIAN
+- Risk register.
+- Security monitoring.
+- Permission review.
+- Backup verification.
+- Incident management.
+
+PHASE 17 — UNIVERSAL INTEGRATION GATEWAY
+- Provider framework.
+- Webhooks.
+- External APIs.
+- MCP-compatible tools.
+- Integration health.
+- Credential management.
+
+PHASE 18 — ANALYTICS AND EXECUTIVE DASHBOARD
+- Unified analytics.
+- Forecasts.
+- Personal reports.
+- Strategy evaluation.
+- Resource intelligence.
+- Performance indicators.
+
+PHASE 19 — MOBILE, WEB AND BACKEND HARDENING
+- Android compatibility.
+- Huawei testing.
+- Offline operation.
+- Cross-device synchronization.
+- Performance.
+- Accessibility.
+- Security.
+
+PHASE 20 — FINAL PRODUCTION READINESS
+- Full regression testing.
+- Security audit.
+- Backup recovery.
+- Deployment.
+- Documentation.
+- Release management.
+- Final acceptance.
+
+# 34. PHASE COMPLETION GATE
+
+At the end of every phase, provide:
+
+1. Phase objective.
+2. Existing functionality reused.
+3. New capabilities implemented.
+4. Architecture changes.
+5. Modified files.
+6. New files.
+7. Database changes.
+8. API changes.
+9. New dependencies.
+10. Environment variables.
+11. Security implications.
+12. Automated tests executed.
+13. Test results.
+14. Android build status where relevant.
+15. Known limitations.
+16. Remaining blockers.
+
+A phase may only be marked COMPLETE when:
+- Its acceptance criteria pass.
+- Its critical tests pass.
+- Existing functionality remains operational.
+- Documentation is updated.
+- Integration with the previous phase works.
+
+If a critical failure exists, stop and resolve it before advancing.
+
+Maintain a persistent implementation ledger so development can continue across sessions without losing completed work.
+
+# 35. FINAL PRODUCT ACCEPTANCE
+
+LIFEOS must deliver:
+
+- One integrated personal command center.
+- One intelligent execution system.
+- One coordinated AI workforce.
+- One secure connected account environment.
+- One unified knowledge infrastructure.
+- One personal financial and resource management system.
+- One opportunity discovery engine.
+- One advanced learning environment.
+- One personal digital twin.
+- One strategy and decision intelligence engine.
+- One automation platform.
+- One developer and IT operations center.
+- One privacy and security framework.
+- One reliable cross-device experience.
+
+The product must remain modular, maintainable, auditable, secure and usable.
+
+Do not sacrifice reliability for the number of features.
+
+Do not create fake integrations, fake AI agents, simulated synchronization presented as real, or dashboards backed by invented metrics.
+
+The objective is not to build the largest possible application.
+
+The objective is to build the most useful, intelligent, integrated and trustworthy personal operating system possible.
+
+FINAL ENGINEERING PRINCIPLE:
+
+UNDERSTAND THE USER'S OBJECTIVES.
+CONNECT THE USER'S INFORMATION.
+ALLOCATE THE USER'S RESOURCES.
+COORDINATE INTELLIGENT AGENTS.
+EXECUTE AUTHORIZED ACTIONS.
+VERIFY EVERY IMPORTANT RESULT.
+LEARN FROM REAL OUTCOMES.
+CONTINUOUSLY IMPROVE THE SYSTEM.
+
+BUILD LIFEOS UNIVERSAL.

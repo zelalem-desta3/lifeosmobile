@@ -1270,7 +1270,7 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
             val summary = SyncEngine.runSyncCycle(
                 dao = store.dao,
                 api = apiClient,
-                strategyOverride = syncConflictStrategy.value,
+                strategyOverride = ConflictStrategy.NEWEST_WINS,
                 forceFullPull = forceFullPull,
             )
             _lastSyncSummary.value = summary
@@ -1286,17 +1286,23 @@ class LifeosViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun syncAndMergeAfterSignIn() {
         val summary = syncAndMergeNow(forceFullPull = true)
-        showMessage(summary.message)
+        if (summary.errorMessage == null && summary.reachable) {
+            showMessage(summary.message)
+        }
     }
 
     fun triggerImmediateSync() {
         if (!apiClient.hasActiveSession()) {
-            showMessage("Sign in to your cloud account first in Settings > Account.")
+            showMessage("Sign in to your cloud account first in Account.")
             return
         }
         viewModelScope.launch {
             val summary = syncAndMergeNow(forceFullPull = false)
-            showMessage(summary.message)
+            if (summary.errorMessage == null) {
+                showMessage(summary.message)
+            } else {
+                showMessage("Sync status: ${summary.errorMessage}")
+            }
         }
     }
 

@@ -111,25 +111,51 @@ class LifeosApiClient(
             return@withContext false to "Enter a full URL starting with http:// or https:// (e.g. http://192.168.1.20:4000/api/v1)."
         }
         val portPart = if (uri.port != -1) ":${uri.port}" else ""
-        val healthUrl = "$scheme://$host$portPart/health"
-        val req = Request.Builder().url(healthUrl).get().build()
-        runCatching {
-            http.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) {
-                    return@use false to "The server answered ${res.code}, but not as LIFEOS. Check the port in the address."
+        val rootHealthUrl = "$scheme://$host$portPart/health"
+        val baseHealthUrl = "$base/health"
+        val providersUrl = "$base/auth/oauth/providers"
+        val candidates = linkedSetOf(rootHealthUrl, baseHealthUrl, providersUrl).toList()
+
+        var gotAnyHttpResponse = false
+        var lastHttpCode = 0
+        for (url in candidates) {
+            val reqBuilder = Request.Builder().url(url).get()
+            if (url == providersUrl) reqBuilder.addHeader("x-client-type", "mobile")
+            val outcome = runCatching {
+                http.newCall(reqBuilder.build()).execute().use { res ->
+                    gotAnyHttpResponse = true
+                    lastHttpCode = res.code
+                    val raw = res.body?.string().orEmpty().trim()
+                    if (!res.isSuccessful) {
+                        return@use false
+                    }
+                    if (url == providersUrl) {
+                        val rootObj = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull()
+                        val dataObj = rootObj?.get("data") as? JsonObject
+                        return@use (dataObj?.get("providers") != null || rootObj?.get("providers") != null)
+                    }
+                    if (raw.isBlank() || raw.equals("ok", ignoreCase = true)) {
+                        return@use true
+                    }
+                    val obj = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull()
+                        ?: return@use false
+                    val dataObj = obj["data"] as? JsonObject
+                    val okFlag = (obj["ok"] as? JsonPrimitive)?.content?.equals("true", ignoreCase = true) == true ||
+                        (dataObj?.get("ok") as? JsonPrimitive)?.content?.equals("true", ignoreCase = true) == true ||
+                        (obj["healthy"] as? JsonPrimitive)?.content?.equals("true", ignoreCase = true) == true
+                    val statusText = ((obj["status"] ?: dataObj?.get("status")) as? JsonPrimitive)?.content?.lowercase()
+                    okFlag || statusText in setOf("ok", "healthy", "up", "running")
                 }
-                val raw = res.body?.string().orEmpty()
-                val ok = runCatching {
-                    val obj = json.parseToJsonElement(raw).jsonObject
-                    (obj["ok"] as? JsonPrimitive)?.content == "true"
-                }.getOrDefault(false)
-                if (ok) true to "Connected to ${uri.scheme}://${uri.host}$portPart. The server is running."
-                else false to "Something answered, but it is not the LIFEOS server. Check the port."
+            }.getOrDefault(false)
+            if (outcome) {
+                return@withContext true to "Connected to ${uri.scheme}://${uri.host}$portPart. The server is running."
             }
-        }.getOrElse {
-            val portDisplay = if (uri.port != -1) uri.port.toString() else "4000"
-            false to "Could not reach the server. Check that the server is running, on the same Wi-Fi, uses http:// for LAN, and allows port $portDisplay."
         }
+        if (gotAnyHttpResponse) {
+            return@withContext false to "The server answered ($lastHttpCode), but health check did not confirm LIFEOS. Check the server URL."
+        }
+        val portDisplay = if (uri.port != -1) uri.port.toString() else "4000"
+        false to "Could not reach the server. Check that the server is running, on the same Wi-Fi, uses http:// for LAN, and allows port $portDisplay."
     }
 
     suspend fun login(email: String, password: String): Result<AuthSessionResult> = withContext(Dispatchers.IO) {
@@ -243,15 +269,18 @@ class LifeosApiClient(
             .build()
         return runCatching {
             http.newCall(req).execute().use { res ->
-                val raw = res.body?.string().orEmpty()
-                val obj = json.parseToJsonElement(raw).jsonObject
+                val raw = res.body?.string().orEmpty().trim()
+                val obj = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull()
                 if (!res.isSuccessful) {
-                    val err = obj["error"]?.jsonObject
-                    val code = (err?.get("code") as? JsonPrimitive)?.content ?: "REQUEST_FAILED"
-                    val msg = (err?.get("message") as? JsonPrimitive)?.content ?: code
+                    val err = obj?.get("error")?.jsonObject
+                    val code = (err?.get("code") as? JsonPrimitive)?.content ?: "HTTP_${res.code}"
+                    val msg = (err?.get("message") as? JsonPrimitive)?.content
+                        ?: (obj?.get("message") as? JsonPrimitive)?.content
+                        ?: "Sign-in failed (${res.code})"
                     return@use Result.failure(IllegalStateException(msg))
                 }
-                val data = obj["data"]?.jsonObject ?: return@use Result.success(AuthSessionResult())
+                if (obj == null) return@use Result.success(AuthSessionResult())
+                val data = (obj["data"] as? JsonObject) ?: obj
                 val reqMfa = (data["requiresMfa"] as? JsonPrimitive)?.content == "true"
                 if (reqMfa) {
                     pendingMfaToken = (data["mfaToken"] as? JsonPrimitive)?.content
@@ -259,7 +288,7 @@ class LifeosApiClient(
                 }
                 val at = (data["accessToken"] as? JsonPrimitive)?.content.orEmpty()
                 val rt = (data["refreshToken"] as? JsonPrimitive)?.content.orEmpty()
-                val userObj = data["user"]?.jsonObject
+                val userObj = data["user"] as? JsonObject
                 val email = (userObj?.get("email") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
                     ?: (data["email"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
                     ?: fields["email"]?.trim()?.takeIf { it.isNotBlank() }
@@ -274,23 +303,32 @@ class LifeosApiClient(
         }
     }
 
-    suspend fun requestJson(method: String, path: String, bodyJson: String? = null): Result<JsonElement> = withContext(Dispatchers.IO) {
+    data class DetailedHttpResponse(val statusCode: Int, val result: Result<JsonElement>)
+
+    suspend fun requestJson(method: String, path: String, bodyJson: String? = null): Result<JsonElement> =
+        requestJsonDetailed(method, path, bodyJson).result
+
+    suspend fun requestJsonDetailed(method: String, path: String, bodyJson: String? = null): DetailedHttpResponse = withContext(Dispatchers.IO) {
         var token = secureStorage.getAccessToken()
         if (token.isEmpty() && secureStorage.getRefreshToken().isNotEmpty()) {
             if (rotateTokens()) token = secureStorage.getAccessToken()
         }
         if (token.isEmpty()) {
-            return@withContext Result.failure(IllegalStateException("Sign in to your LIFEOS cloud account in Settings > Account first."))
+            return@withContext DetailedHttpResponse(
+                401,
+                Result.failure(IllegalStateException("Sign in to your LIFEOS cloud account in Settings > Account first.")),
+            )
         }
         val base = currentBaseUrl()
         val firstAttempt = executeAuthorizedRequest(base, method, path, bodyJson, token)
         if (firstAttempt.statusCode == 401 && rotateTokens()) {
             val refreshedToken = secureStorage.getAccessToken()
             if (refreshedToken.isNotEmpty()) {
-                return@withContext executeAuthorizedRequest(base, method, path, bodyJson, refreshedToken).result
+                val retry = executeAuthorizedRequest(base, method, path, bodyJson, refreshedToken)
+                return@withContext DetailedHttpResponse(retry.statusCode, retry.result)
             }
         }
-        firstAttempt.result
+        DetailedHttpResponse(firstAttempt.statusCode, firstAttempt.result)
     }
 
     private data class HttpJsonOutcome(val statusCode: Int, val result: Result<JsonElement>)
@@ -316,17 +354,22 @@ class LifeosApiClient(
         }
         return runCatching {
             http.newCall(reqBuilder.build()).execute().use { res ->
-                val raw = res.body?.string().orEmpty()
+                val raw = res.body?.string().orEmpty().trim()
                 if (!res.isSuccessful) {
                     val err = runCatching {
-                        json.parseToJsonElement(raw).jsonObject["error"]?.jsonObject?.get("message")?.let {
-                            (it as? JsonPrimitive)?.content
-                        }
+                        val errObj = json.parseToJsonElement(raw).jsonObject
+                        (errObj["error"] as? JsonObject)?.get("message")?.let { (it as? JsonPrimitive)?.content }
+                            ?: (errObj["message"] as? JsonPrimitive)?.content
                     }.getOrNull()
                     return@use HttpJsonOutcome(res.code, Result.failure(IllegalStateException(err ?: "Server error (${res.code})")))
                 }
-                val parsed = json.parseToJsonElement(raw).jsonObject
-                HttpJsonOutcome(res.code, Result.success(parsed["data"] ?: parsed))
+                if (raw.isEmpty()) {
+                    return@use HttpJsonOutcome(res.code, Result.success(JsonObject(emptyMap())))
+                }
+                val parsedEl = runCatching { json.parseToJsonElement(raw) }.getOrNull()
+                    ?: return@use HttpJsonOutcome(res.code, Result.success(JsonObject(mapOf("ok" to JsonPrimitive(true)))))
+                val unwrapped = (parsedEl as? JsonObject)?.get("data") ?: parsedEl
+                HttpJsonOutcome(res.code, Result.success(unwrapped))
             }
         }.getOrElse { err ->
             HttpJsonOutcome(0, Result.failure(err))

@@ -531,4 +531,101 @@ class Lifeos10PlatformAndSecurityTest {
             secure.wipeAllSecrets()
         }
     }
+
+    @Test
+    fun restFallbackSyncMergesBothPlacesWithoutErrorPopupsEvenWhenSyncRoutesAndHealthReturn404(): Unit = runBlocking {
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        val appDb = LifeosDatabase.getInstance(app)
+        val appDao = appDb.lifeosDao()
+        val appStore = LifeosStore(appDao)
+        val secure = SecureStorage(app)
+        appDao.wipeAllTables()
+        secure.wipeAllSecrets()
+
+        val postedGoals = mutableListOf<String>()
+        val postedTasks = mutableListOf<String>()
+
+        val localServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        // Simulate companion backend without /health or /sync/* routes (all return 404), exposing REST endpoints instead
+        localServer.createContext("/health") { ex ->
+            val bytes = """{"error":"Not Found"}""".toByteArray()
+            ex.sendResponseHeaders(404, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        localServer.createContext("/api/v1/auth/login") { ex ->
+            val bytes = """{"data":{"accessToken":"acc_rest_1","refreshToken":"ref_rest_1","user":{"email":"rest@lifeos.app"}}}""".toByteArray()
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        localServer.createContext("/api/v1/sync/pull") { ex ->
+            val bytes = """{"error":{"message":"Cannot GET /api/v1/sync/pull"}}""".toByteArray()
+            ex.sendResponseHeaders(404, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        localServer.createContext("/api/v1/sync") { ex ->
+            val bytes = """{"error":{"message":"Cannot POST /api/v1/sync"}}""".toByteArray()
+            ex.sendResponseHeaders(404, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        localServer.createContext("/api/v1/goals") { ex ->
+            if (ex.requestMethod == "GET") {
+                val bytes = """[{"_id":"cloud_goal_mongo_1","title":"Cloud Existing Plan","status":"active","createdAt":5000,"updatedAt":50000}]""".toByteArray()
+                ex.sendResponseHeaders(200, bytes.size.toLong())
+                ex.responseBody.use { it.write(bytes) }
+            } else {
+                val body = ex.requestBody.bufferedReader().readText()
+                val obj = JSONObject(body)
+                postedGoals += obj.optString("title")
+                val bytes = """{"_id":"srv_goal_${postedGoals.size}","title":"${obj.optString("title")}"}""".toByteArray()
+                ex.sendResponseHeaders(201, bytes.size.toLong())
+                ex.responseBody.use { it.write(bytes) }
+            }
+        }
+        localServer.createContext("/api/v1/planner/tasks") { ex ->
+            if (ex.requestMethod == "GET") {
+                val bytes = """{"data":{"tasks":[{"id":"cloud_task_1","title":"Cloud Task Plan","priority":"high","status":"not_started","updatedAt":60000}]}}""".toByteArray()
+                ex.sendResponseHeaders(200, bytes.size.toLong())
+                ex.responseBody.use { it.write(bytes) }
+            } else {
+                val body = ex.requestBody.bufferedReader().readText()
+                val obj = JSONObject(body)
+                postedTasks += obj.optString("title")
+                val bytes = """{"id":"${obj.optString("id")}"}""".toByteArray()
+                ex.sendResponseHeaders(200, bytes.size.toLong())
+                ex.responseBody.use { it.write(bytes) }
+            }
+        }
+        localServer.start()
+        server = localServer
+        val port = localServer.address.port
+
+        try {
+            // Even if legacy KEEP_LOCAL meta was previously saved, ViewModel forces two-way merge
+            appStore.setMeta("sync.conflict_strategy", ConflictStrategy.KEEP_LOCAL.name)
+            appStore.put("goals", "local_goal_1", Goal(id = "local_goal_1", title = "Local Phone Goal"))
+            appStore.put("tasks", "local_task_1", TaskItem(id = "local_task_1", title = "Local Phone Task"))
+
+            val vm = LifeosViewModel(app)
+            assertTrue(vm.updateServerUrl("http://127.0.0.1:$port/api/v1").isSuccess)
+            val loginRes = vm.loginServer("rest@lifeos.app", "Password123!")
+            assertTrue(loginRes.isSuccess)
+
+            val summary = vm.lastSyncSummary.value!!
+            assertTrue(summary.reachable)
+            assertTrue(summary.pullSucceeded)
+            assertEquals(null, summary.errorMessage)
+            assertEquals(0, summary.pushFailed)
+
+            // Both local items pushed to server REST endpoints AND both cloud items downloaded locally
+            assertTrue(postedGoals.contains("Local Phone Goal"))
+            assertTrue(postedTasks.contains("Local Phone Task"))
+            assertTrue(appStore.list<Goal>("goals").any { it.title == "Cloud Existing Plan" })
+            assertTrue(appStore.list<Goal>("goals").any { it.title == "Local Phone Goal" })
+            assertTrue(appStore.list<TaskItem>("tasks").any { it.title == "Cloud Task Plan" })
+            assertTrue(appStore.list<TaskItem>("tasks").any { it.title == "Local Phone Task" })
+        } finally {
+            appDao.wipeAllTables()
+            secure.wipeAllSecrets()
+        }
+    }
 }

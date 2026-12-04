@@ -159,13 +159,11 @@ class Lifeos10UiTest {
             }
         }
 
-        // Scroll the Sync strategy row into the vertical viewport before scrolling the horizontal chips row
-        composeRule.onNodeWithTag("settings_sync_strategy_row").performScrollTo()
-        composeRule.onNodeWithTag("settings_sync_strategy_keep_local").performScrollTo().performClick()
-        waitUntilIdle {
-            vm.syncConflictStrategy.value == ConflictStrategy.KEEP_LOCAL
-        }
-        assertEquals(ConflictStrategy.KEEP_LOCAL, vm.syncConflictStrategy.value)
+        // Two-way auto-merge row and Sync & Merge Now button are displayed without Keep Local / Overwrite Local buttons
+        composeRule.onNodeWithTag("settings_sync_strategy_row").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_sync_now_btn").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_sync_strategy_keep_local").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_sync_strategy_overwrite_local").assertDoesNotExist()
 
         // Encrypted Export passphrase prompt opens
         composeRule.onNodeWithTag("settings_export_encrypted_btn").performScrollTo().performClick()

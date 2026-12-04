@@ -100,7 +100,6 @@ fun SettingsScreen(
     val privacy by vm.intelligencePrivacy.collectAsStateWithLifecycle()
     val snapshots by vm.autoBackupSnapshots.collectAsStateWithLifecycle()
     val auditLogs by vm.auditLogs.collectAsStateWithLifecycle()
-    val syncStrategy by vm.syncConflictStrategy.collectAsStateWithLifecycle()
     val offlineQueueCount by vm.offlineQueueCount.collectAsStateWithLifecycle()
     val syncInProgress by vm.syncInProgress.collectAsStateWithLifecycle()
     val lastSyncSummary by vm.lastSyncSummary.collectAsStateWithLifecycle()
@@ -335,10 +334,10 @@ fun SettingsScreen(
             }
 
             LifeosCard {
-                Eyebrow("SELF-HOSTED SERVER CONNECTION & SYNC CONFLICT POLICY")
+                Eyebrow("CLOUD ACCOUNT SYNC & TWO-WAY MERGE")
                 MutedText(
-                    (if (sessionEmail.isNotBlank()) "Signed in as $sessionEmail" else "Optional companion server for sync.") +
-                        " · $offlineQueueCount queued offline request(s)",
+                    (if (sessionEmail.isNotBlank()) "Signed in as $sessionEmail" else "Sign in from Account to sync local SQLite with your online account.") +
+                        " · $pendingCount local pending · $offlineQueueCount queued",
                 )
                 LifeosTextField(serverUrlInput, { serverUrlInput = it; serverTestStatus = null }, "API base URL", placeholder = "http://192.168.1.20:4000/api/v1", testTag = "settings_server_url_input")
                 if (serverTestStatus != null) Text(serverTestStatus!!, style = MaterialTheme.typography.bodyMedium, color = c.sub)
@@ -355,28 +354,21 @@ fun SettingsScreen(
                         testingServer = true
                         scope.launch { serverTestStatus = vm.testServerConnection(serverUrlInput).second; testingServer = false }
                     }, testTag = "settings_server_test_btn")
-                    SecondaryBtn(if (syncInProgress) "Syncing…" else "Sync Now", icon = Icons.Outlined.CloudSync, enabled = !syncInProgress, onClick = { vm.triggerImmediateSync() }, testTag = "settings_sync_now_btn")
+                    PrimaryBtn(if (syncInProgress) "Syncing…" else "Sync & Merge Now", icon = Icons.Outlined.CloudSync, enabled = !syncInProgress, onClick = { vm.triggerImmediateSync() }, testTag = "settings_sync_now_btn")
                     SecondaryBtn("Account", { onNavigate(Route.Account) }, testTag = "settings_account_btn")
                 }
-                Eyebrow("SYNC CONFLICT RESOLUTION STRATEGY")
                 Row(
                     modifier = Modifier
-                        .horizontalScroll(rememberScrollState())
+                        .fillMaxWidth()
                         .testTag("settings_sync_strategy_row"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ConflictStrategy.entries.forEach { st ->
-                        FilterChipPill(
-                            label = when (st) {
-                                ConflictStrategy.NEWEST_WINS -> "Newest Wins"
-                                ConflictStrategy.KEEP_LOCAL -> "Keep Local"
-                                ConflictStrategy.OVERWRITE_LOCAL -> "Overwrite Local"
-                            },
-                            selected = syncStrategy == st,
-                            onClick = { vm.setSyncConflictStrategy(st) },
-                            testTag = "settings_sync_strategy_${st.name.lowercase()}",
-                        )
+                    Column(Modifier.weight(1f)) {
+                        Text("Two-Way Auto-Merge", style = MaterialTheme.typography.titleSmall, color = c.text)
+                        MutedText("Automatically merges and copies saved plans, tasks, goals, habits, notes, and decisions both ways between SQLite and your online account.")
                     }
+                    StatusPill("Active", "accent")
                 }
             }
 

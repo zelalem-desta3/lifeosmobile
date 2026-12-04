@@ -6,6 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,6 +64,7 @@ import com.example.lifeos.ui.theme.LocalLifeosColors
 import com.example.lifeos.ui.viewmodel.LifeosViewModel
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun IntegrationsCenterScreen(
     vm: LifeosViewModel,
@@ -109,7 +112,7 @@ fun IntegrationsCenterScreen(
                 MetricTile("Need Reply", "$unansweredCount", icon = Icons.AutoMirrored.Outlined.Send, accentColor = c.bad, modifier = Modifier.weight(1f))
                 MetricTile("Events", "${externalEvents.size}", icon = Icons.Outlined.CalendarMonth, accentColor = c.info, modifier = Modifier.weight(1f))
             }
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrimaryBtn(
                     label = "Connect Account",
                     icon = Icons.Outlined.Add,
@@ -173,7 +176,7 @@ fun IntegrationsCenterScreen(
                             if (msg.attachmentNames.isNotEmpty()) {
                                 MutedText("Attachments: ${msg.attachmentNames.joinToString(", ")}")
                             }
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (msg.convertedTaskId == null) {
                                     PrimaryBtn(
                                         label = "Create Task",
@@ -222,7 +225,7 @@ fun IntegrationsCenterScreen(
                             if (acc.lastError.isNotBlank()) {
                                 Text("Last error: ${acc.lastError}", style = MaterialTheme.typography.bodySmall, color = c.bad)
                             }
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 PrimaryBtn("Sync Now", icon = Icons.Outlined.Sync, onClick = { scope.launch { vm.syncConnectedAccount(acc) } })
                                 if (acc.status == "CONNECTED") {
                                     SecondaryBtn("Revoke", icon = Icons.Outlined.LinkOff, onClick = { scope.launch { vm.revokeConnectedAccount(acc) } })
@@ -374,9 +377,12 @@ fun IntegrationsCenterScreen(
                 TextButton(
                     enabled = subject.isNotBlank() || body.isNotBlank(),
                     onClick = {
+                        val capturedSender = sender
+                        val capturedSubject = subject
+                        val capturedBody = body
+                        showTriagePasteDialog = false
                         scope.launch {
-                            vm.ingestEmailForTriage(sender, subject, body)
-                            showTriagePasteDialog = false
+                            vm.ingestEmailForTriage(capturedSender, capturedSubject, capturedBody)
                         }
                     },
                     modifier = Modifier.testTag("triage_submit_btn"),
